@@ -491,3 +491,56 @@ def test_code_and_comment_markers_do_not_hide_following_broken_links(tmp_path):
         "README.md:7: missing-4.md",
         "README.md:11: missing-5.md",
     ]
+
+
+def test_collapsed_reference_links_are_checked(tmp_path):
+    _write(
+        tmp_path / "README.md",
+        "[Guide][]\n\n"
+        "[Guide]: missing-guide.md\n",
+    )
+    assert find_broken_links(tmp_path) == [
+        "README.md:3: missing-guide.md"
+    ]
+
+
+def test_shortcut_reference_links_are_checked(tmp_path):
+    _write(
+        tmp_path / "README.md",
+        "[Guide]\n\n"
+        "[Guide]: missing-guide.md\n",
+    )
+    assert find_broken_links(tmp_path) == [
+        "README.md:3: missing-guide.md"
+    ]
+
+
+def test_multiline_inline_code_links_are_ignored(tmp_path):
+    _write(
+        tmp_path / "README.md",
+        "This is `some code\n"
+        "[Fake](missing-multiline.md)\n"
+        "continued code` here.\n",
+    )
+    assert find_broken_links(tmp_path) == []
+
+
+def test_unmatched_inline_code_does_not_hide_links(tmp_path):
+    _write(
+        tmp_path / "README.md",
+        "This backtick is unmatched: `\n"
+        "[Missing](missing-after-backtick.md)\n",
+    )
+    assert find_broken_links(tmp_path) == [
+        "README.md:2: missing-after-backtick.md"
+    ]
+
+
+def test_multiline_double_backtick_code_is_ignored(tmp_path):
+    _write(
+        tmp_path / "README.md",
+        "This is ``some ` code\n"
+        "[Fake](missing-double-backtick.md)\n"
+        "continued code`` here.\n",
+    )
+    assert find_broken_links(tmp_path) == []
