@@ -15,9 +15,9 @@ SKIP_DIRS = (
 )
 
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
-LINK_DEST_RE = re.compile(
-    r"\]\(\s*(<[^>]*>|[^()\s]*(?:\([^()]*\)[^()\s]*)*)"
-    r"(?:\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)"
+REF_DEF_RE = re.compile(
+    r"^(?: {0,3}> ?)* {0,3}\[((?:\\.|[^\\\[\]\n])+)\]:",
+    re.MULTILINE,
 )
 SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
@@ -38,6 +38,23 @@ def doc_files(root: Path) -> list[Path]:
     return files
 
 
+def _strip_bq(line: str, max_depth: int | None = None) -> tuple[int, str]:
+    depth = 0
+    pos = 0
+    n = len(line)
+    while (max_depth is None or depth < max_depth) and pos < n:
+        spaces = 0
+        while spaces < 3 and pos + spaces < n and line[pos + spaces] == " ":
+            spaces += 1
+        if pos + spaces >= n or line[pos + spaces] != ">":
+            break
+        pos += spaces + 1
+        if pos < n and line[pos] == " ":
+            pos += 1
+        depth += 1
+    return depth, line[pos:]
+
+
 def _strip_ignored(text: str) -> str:
     """Blank HTML comments, fenced code blocks and inline code while preserving line numbers."""
     out: list[str] = []
@@ -45,6 +62,7 @@ def _strip_ignored(text: str) -> str:
     n = len(text)
     at_line_start = True
     fence: str | None = None
+    fence_bq_depth = 0
     in_comment = False
 
     while i < n:
@@ -52,14 +70,20 @@ def _strip_ignored(text: str) -> str:
             nl = text.find("\n", i)
             end = n if nl == -1 else nl + 1
             line = text[i:end]
-            m = FENCE_RE.match(line)
+            depth, stripped = _strip_bq(line, fence_bq_depth)
+            if depth < fence_bq_depth:
+                fence = None
+                fence_bq_depth = 0
+                continue
+            m = FENCE_RE.match(stripped)
             if (
                 m
                 and m.group(1)[0] == fence[0]
                 and len(m.group(1)) >= len(fence)
-                and line[m.end():].strip() == ""
+                and stripped[m.end():].strip() == ""
             ):
                 fence = None
+                fence_bq_depth = 0
             if nl != -1:
                 out.append("\n")
             i = end
@@ -81,9 +105,11 @@ def _strip_ignored(text: str) -> str:
             nl = text.find("\n", i)
             line_end = n if nl == -1 else nl
             line = text[i:line_end]
-            m = FENCE_RE.match(line)
-            if m and (m.group(1)[0] == "~" or "`" not in line[m.end():]):
+            depth, stripped = _strip_bq(line)
+            m = FENCE_RE.match(stripped)
+            if m and (m.group(1)[0] == "~" or "`" not in stripped[m.end():]):
                 fence = m.group(1)
+                fence_bq_depth = depth
                 if nl != -1:
                     out.append("\n")
                     i = nl + 1
@@ -98,7 +124,7 @@ def _strip_ignored(text: str) -> str:
             at_line_start = False
             continue
 
-        if text[i] == "`":
+        if text[i] == "`" and not _is_escaped(text, i):
             j = i
             while j < n and text[j] == "`":
                 j += 1
@@ -141,17 +167,163 @@ def _is_escaped(text: str, pos: int) -> bool:
     return backslashes % 2 == 1
 
 
+def _skip_ws(text: str, pos: int) -> int | None:
+    n = len(text)
+    saw_nl = False
+    while pos < n and text[pos] in " \t\r\n":
+        if text[pos] == "\n":
+            if saw_nl:
+                return None
+            saw_nl = True
+        pos += 1
+    return pos
+
+
+def _read_dest(text: str, pos: int, *, stop_on_paren: bool) -> tuple[str, int] | None:
+    n = len(text)
+    if pos >= n:
+        return None
+    if text[pos] == "<":
+        pos += 1
+        start = pos
+        while pos < n:
+            ch = text[pos]
+            if ch in "\r\n<":
+                return None
+            if ch == "\\" and pos + 1 < n:
+                pos += 2
+                continue
+            if ch == ">":
+                return text[start:pos], pos + 1
+            pos += 1
+        return None
+
+    start = pos
+    depth = 0
+    while pos < n:
+        ch = text[pos]
+        if ch == "\\" and pos + 1 < n and not text[pos + 1].isspace():
+            pos += 2
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            if depth == 0:
+                if stop_on_paren:
+                    break
+                return None
+            depth -= 1
+        elif ch in " \t\r\n":
+            if depth != 0:
+                return None
+            break
+        pos += 1
+    if depth != 0:
+        return None
+    return text[start:pos], pos
+
+
+def _skip_title(text: str, pos: int) -> int | None:
+    n = len(text)
+    if pos >= n or text[pos] not in "\"'(":
+        return None
+    opener = text[pos]
+    closer = ")" if opener == "(" else opener
+    pos += 1
+    while pos < n:
+        ch = text[pos]
+        if ch == "\\" and pos + 1 < n:
+            pos += 2
+            continue
+        if opener == "(" and ch == "(":
+            return None
+        if ch == "\n" and pos + 1 < n and text[pos + 1] == "\n":
+            return None
+        if ch == closer:
+            return pos + 1
+        pos += 1
+    return None
+
+
+def _iter_inline_links(text: str):
+    i = 0
+    n = len(text)
+    while i < n:
+        pos = text.find("](", i)
+        if pos == -1:
+            break
+        if _is_escaped(text, pos):
+            i = pos + 2
+            continue
+        cur = _skip_ws(text, pos + 2)
+        if cur is None:
+            i = pos + 2
+            continue
+        parsed = _read_dest(text, cur, stop_on_paren=True)
+        if parsed is None:
+            i = pos + 2
+            continue
+        dest, cur = parsed
+        has_ws = cur < n and text[cur] in " \t\r\n"
+        cur = _skip_ws(text, cur)
+        if cur is None:
+            i = pos + 2
+            continue
+        if has_ws and cur < n and text[cur] in "\"'(":
+            after_title = _skip_title(text, cur)
+            if after_title is None:
+                i = pos + 2
+                continue
+            cur = _skip_ws(text, after_title)
+            if cur is None:
+                i = pos + 2
+                continue
+        if cur < n and text[cur] == ")":
+            yield pos, dest
+            i = cur + 1
+        else:
+            i = pos + 2
+
+
+def _iter_ref_links(text: str):
+    n = len(text)
+    for match in REF_DEF_RE.finditer(text):
+        label = match.group(1)
+        if not label.strip() or label.lstrip().startswith("^"):
+            continue
+        cur = _skip_ws(text, match.end())
+        if cur is None:
+            continue
+        parsed = _read_dest(text, cur, stop_on_paren=False)
+        if parsed is None:
+            continue
+        dest, cur = parsed
+        if not dest:
+            continue
+        while cur < n and text[cur] in " \t\r":
+            cur += 1
+        if cur < n and text[cur] != "\n":
+            after_title = _skip_title(text, cur)
+            if after_title is None:
+                continue
+            cur = after_title
+            while cur < n and text[cur] in " \t\r":
+                cur += 1
+            if cur < n and text[cur] != "\n":
+                continue
+        yield match.start(), dest
+
+
 def find_broken_links(root: Path) -> list[str]:
     broken: list[str] = []
     for path in doc_files(root):
         rel = path.relative_to(root).as_posix()
         cleaned = _strip_ignored(path.read_text(encoding="utf-8"))
-        for match in LINK_DEST_RE.finditer(cleaned):
-            if _is_escaped(cleaned, match.start()):
-                continue
-            target = match.group(1)
-            if target.startswith("<") and target.endswith(">"):
-                target = target[1:-1]
+        candidates = sorted(
+            [*_iter_inline_links(cleaned), *_iter_ref_links(cleaned)],
+            key=lambda item: item[0],
+        )
+        for pos, target in candidates:
             if (
                 not target
                 or target.startswith(("#", "//"))
@@ -161,8 +333,13 @@ def find_broken_links(root: Path) -> list[str]:
             path_part = unquote(target.split("#", 1)[0].split("?", 1)[0])
             if not path_part:
                 continue
-            if not (path.parent / path_part).exists():
-                line = cleaned.count("\n", 0, match.start()) + 1
+            target_path = (
+                root / path_part.lstrip("/")
+                if path_part.startswith("/")
+                else path.parent / path_part
+            )
+            if not target_path.exists():
+                line = cleaned.count("\n", 0, pos) + 1
                 broken.append(f"{rel}:{line}: {target}")
     return broken
 
@@ -183,7 +360,12 @@ def test_accepts_valid_relative_links_and_ignores_non_file_links(tmp_path):
     _write(tmp_path / "docs/target.md", "# Target\n")
     _write(tmp_path / "docs/nested/page.md", "# Page\n")
     _write(tmp_path / "docs/with space.md", "# Space\n")
+    _write(tmp_path / "docs/file(a(b)).md", "# Nested parens\n")
     _write(tmp_path / "docs/img.png", "png")
+    _write(
+        tmp_path / "docs/nested/sub.md",
+        "[root-rel](/docs/target.md)\n",
+    )
     _write(
         tmp_path / "docs/index.md",
         "\n".join(
@@ -193,8 +375,13 @@ def test_accepts_valid_relative_links_and_ignores_non_file_links(tmp_path):
                 "[dir](nested)",
                 "[encoded](with%20space.md)",
                 "[angle](<with space.md>)",
+                "[nested-parens](file(a(b)).md)",
                 '[titled](target.md "Title")',
                 "[![alt](img.png)](target.md)",
+                "[Guide][ok]",
+                "[ok]: target.md",
+                "[Note]: this prose line is not a link",
+                "[^1]: missing-footnote-note",
                 "[https](https://example.com/missing.md)",
                 "[http](http://example.com/missing.md)",
                 "[mail](mailto:user@example.com)",
@@ -212,6 +399,13 @@ def test_accepts_valid_relative_links_and_ignores_non_file_links(tmp_path):
                 "~~~markdown",
                 "[tilde](missing-tilde.md)",
                 "~~~",
+                "> ~~~",
+                "> [bq-tilde](missing-bq-tilde.md)",
+                "> ~~~",
+                "> > ```markdown",
+                "> >",
+                "> > [bq-backtick](missing-bq-backtick.md)",
+                "> > ```",
             ]
         ),
     )
@@ -242,6 +436,28 @@ def test_rejects_broken_relative_link_with_file_line_and_target(tmp_path):
     ]
 
 
+def test_rejects_broken_root_relative_nested_paren_and_reference_links(tmp_path):
+    _write(
+        tmp_path / "docs/edges.md",
+        "\n".join(
+            [
+                "[Root link](/docs/missing.md)",
+                "[Nested](missing(foo(bar)).md)",
+                "[Guide][setup]",
+                "",
+                "[setup]: missing-guide.md",
+                '[guide]: missing-ref.md "Title"',
+            ]
+        ),
+    )
+    assert find_broken_links(tmp_path) == [
+        "docs/edges.md:1: /docs/missing.md",
+        "docs/edges.md:2: missing(foo(bar)).md",
+        "docs/edges.md:5: missing-guide.md",
+        "docs/edges.md:6: missing-ref.md",
+    ]
+
+
 def test_skips_excluded_and_unscoped_directories(tmp_path):
     _write(tmp_path / "docs/release/v0.1.0/proposed/draft.md", "[x](gone.md)\n")
     _write(tmp_path / "research/history/old.md", "[x](gone.md)\n")
@@ -260,6 +476,11 @@ def test_code_and_comment_markers_do_not_hide_following_broken_links(tmp_path):
                 "```",
                 "[after-fence](missing-2.md)",
                 "```inline``` [after-inline](missing-3.md)",
+                r"\`escaped-tick [after-escaped-tick](missing-4.md)`",
+                "> ~~~",
+                "> [inside-bq](ignored.md)",
+                "",
+                "[after-unclosed-bq](missing-5.md)",
             ]
         ),
     )
@@ -267,4 +488,6 @@ def test_code_and_comment_markers_do_not_hide_following_broken_links(tmp_path):
         "README.md:1: missing-1.md",
         "README.md:5: missing-2.md",
         "README.md:6: missing-3.md",
+        "README.md:7: missing-4.md",
+        "README.md:11: missing-5.md",
     ]
