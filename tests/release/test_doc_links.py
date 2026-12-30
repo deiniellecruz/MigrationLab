@@ -14,7 +14,8 @@ SKIP_DIRS = (
     Path("research/history"),
 )
 
-FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
+ATX_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
 REF_DEF_RE = re.compile(
     r"^(?: {0,3}> ?)* {0,3}\[((?:\\.|[^\\\[\]\n])+)\]:",
     re.MULTILINE,
@@ -55,14 +56,62 @@ def _strip_bq(line: str, max_depth: int | None = None) -> tuple[int, str]:
     return depth, line[pos:]
 
 
+def _measure_indent(line: str) -> tuple[int, int]:
+    col = 0
+    idx = 0
+    n = len(line)
+    while idx < n:
+        ch = line[idx]
+        if ch == " ":
+            col += 1
+        elif ch == "\t":
+            col += 4 - (col % 4)
+        else:
+            break
+        idx += 1
+    return col, idx
+
+
+def _match_list_marker(line: str, col: int, idx: int) -> tuple[int, bool] | None:
+    n = len(line)
+    if idx >= n:
+        return None
+    if line[idx] in "-+*":
+        marker_end = idx + 1
+        marker_col = col + 1
+    else:
+        j = idx
+        while j < n and line[j].isdigit() and j - idx < 9:
+            j += 1
+        if j == idx or j >= n or line[j] not in ".)":
+            return None
+        marker_end = j + 1
+        marker_col = col + (marker_end - idx)
+    if marker_end >= n or line[marker_end] in "\r\n":
+        return marker_col + 1, True
+    if line[marker_end] not in " \t":
+        return None
+    extra_cols, ws_end = _measure_indent(line[marker_end:])
+    content_col = marker_col + (1 if extra_cols >= 5 else extra_cols)
+    is_empty = marker_end + ws_end >= n or line[marker_end + ws_end] in "\r\n"
+    return content_col, is_empty
+
+
 def _strip_ignored(text: str) -> str:
-    """Blank HTML comments, fenced code blocks and inline code while preserving line numbers."""
+    """Blank HTML comments, fenced/indented code blocks and inline code while preserving line numbers."""
     out: list[str] = []
     i = 0
     n = len(text)
     at_line_start = True
     fence: str | None = None
     fence_bq_depth = 0
+    fence_base_indent = 0
+    in_indented_code = False
+    indented_bq_depth = 0
+    indented_base_indent = 0
+    can_start_indented_code = True
+    last_line_blank = True
+    list_stack: list[tuple[int, int]] = []
     in_comment = False
 
     while i < n:
@@ -74,20 +123,26 @@ def _strip_ignored(text: str) -> str:
             if depth < fence_bq_depth:
                 fence = None
                 fence_bq_depth = 0
+                fence_base_indent = 0
+                can_start_indented_code = True
                 continue
-            m = FENCE_RE.match(stripped)
+            col, idx = _measure_indent(stripped)
+            m = FENCE_RE.match(stripped[idx:]) if col - fence_base_indent < 4 else None
             if (
                 m
                 and m.group(1)[0] == fence[0]
                 and len(m.group(1)) >= len(fence)
-                and stripped[m.end():].strip() == ""
+                and stripped[idx + m.end():].strip() == ""
             ):
                 fence = None
                 fence_bq_depth = 0
+                fence_base_indent = 0
+                can_start_indented_code = True
             if nl != -1:
                 out.append("\n")
             i = end
             at_line_start = True
+            last_line_blank = False
             continue
 
         if in_comment:
@@ -101,22 +156,104 @@ def _strip_ignored(text: str) -> str:
             at_line_start = False
             continue
 
+        if in_indented_code:
+            nl = text.find("\n", i)
+            end = n if nl == -1 else nl + 1
+            line = text[i:end]
+            depth, stripped = _strip_bq(line, indented_bq_depth)
+            if depth < indented_bq_depth:
+                in_indented_code = False
+                can_start_indented_code = last_line_blank
+                continue
+            if stripped.strip() == "":
+                if nl != -1:
+                    out.append("\n")
+                i = end
+                at_line_start = True
+                last_line_blank = True
+                continue
+            col, _ = _measure_indent(stripped)
+            if col >= indented_base_indent + 4:
+                if nl != -1:
+                    out.append("\n")
+                i = end
+                at_line_start = True
+                last_line_blank = False
+                continue
+            in_indented_code = False
+            can_start_indented_code = last_line_blank
+
         if at_line_start:
             nl = text.find("\n", i)
             line_end = n if nl == -1 else nl
             line = text[i:line_end]
             depth, stripped = _strip_bq(line)
-            m = FENCE_RE.match(stripped)
-            if m and (m.group(1)[0] == "~" or "`" not in stripped[m.end():]):
-                fence = m.group(1)
-                fence_bq_depth = depth
+            if stripped.strip() == "":
+                can_start_indented_code = True
+                last_line_blank = True
+                if nl != -1:
+                    out.append(line + "\n")
+                    i = nl + 1
+                else:
+                    out.append(line)
+                    i = n
+                at_line_start = True
+                continue
+
+            col, idx = _measure_indent(stripped)
+            while list_stack and (
+                list_stack[-1][0] > depth
+                or (list_stack[-1][0] == depth and col < list_stack[-1][1])
+            ):
+                list_stack.pop()
+            base_indent = (
+                list_stack[-1][1]
+                if list_stack and list_stack[-1][0] == depth
+                else 0
+            )
+
+            if col >= base_indent + 4 and can_start_indented_code:
+                in_indented_code = True
+                indented_bq_depth = depth
+                indented_base_indent = base_indent
                 if nl != -1:
                     out.append("\n")
                     i = nl + 1
                 else:
                     i = n
                 at_line_start = True
+                last_line_blank = False
                 continue
+
+            m = FENCE_RE.match(stripped[idx:]) if col - base_indent < 4 else None
+            if m and (
+                m.group(1)[0] == "~" or "`" not in stripped[idx + m.end():]
+            ):
+                fence = m.group(1)
+                fence_bq_depth = depth
+                fence_base_indent = base_indent
+                if nl != -1:
+                    out.append("\n")
+                    i = nl + 1
+                else:
+                    i = n
+                at_line_start = True
+                last_line_blank = False
+                continue
+
+            if col - base_indent < 4:
+                list_hit = _match_list_marker(stripped, col, idx)
+                if list_hit is not None:
+                    content_col, is_empty = list_hit
+                    list_stack.append((depth, content_col))
+                    can_start_indented_code = is_empty
+                elif ATX_HEADING_RE.match(stripped[idx:]):
+                    can_start_indented_code = True
+                else:
+                    can_start_indented_code = False
+            else:
+                can_start_indented_code = False
+            last_line_blank = False
 
         if text.startswith("<!--", i):
             in_comment = True
@@ -544,3 +681,67 @@ def test_multiline_double_backtick_code_is_ignored(tmp_path):
         "continued code`` here.\n",
     )
     assert find_broken_links(tmp_path) == []
+
+
+def test_indented_code_blocks_are_ignored_while_following_links_are_checked(tmp_path):
+    _write(
+        tmp_path / "README.md",
+        "\n".join(
+            [
+                "Example:",
+                "",
+                "    [sample](sample.md)",
+                "",
+                "[real](missing.md)",
+                "",
+                "Tab:",
+                "",
+                "\t[tab-sample](tab-sample.md)",
+                "",
+                "\t[tab-second](tab-second.md)",
+                "",
+                "[after-tab](after-tab.md)",
+                "",
+                "> Quote:",
+                ">",
+                ">     [bq-sample](bq-sample.md)",
+                "",
+                "[after-bq](after-bq.md)",
+            ]
+        ),
+    )
+    assert find_broken_links(tmp_path) == [
+        "README.md:5: missing.md",
+        "README.md:13: after-tab.md",
+        "README.md:19: after-bq.md",
+    ]
+
+
+def test_indented_paragraphs_in_list_items_and_continuations_are_checked(tmp_path):
+    _write(
+        tmp_path / "README.md",
+        "\n".join(
+            [
+                "- Bullet item",
+                "",
+                "  [list-para](missing-list-2.md)",
+                "",
+                "    [list-four](missing-list-4.md)",
+                "",
+                "      [list-code](ignored-list-code.md)",
+                "",
+                "10. Numbered item",
+                "",
+                "    [ordered-para](missing-ordered-4.md)",
+                "",
+                "Paragraph line",
+                "    [para-cont](missing-cont.md)",
+            ]
+        ),
+    )
+    assert find_broken_links(tmp_path) == [
+        "README.md:3: missing-list-2.md",
+        "README.md:5: missing-list-4.md",
+        "README.md:11: missing-ordered-4.md",
+        "README.md:14: missing-cont.md",
+    ]
