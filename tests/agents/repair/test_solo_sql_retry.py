@@ -16,24 +16,13 @@ from migproto.agents.client.budget import ReviewBudget
 from migproto.agents.client.llm import LLM
 from migproto.core.runlog import RunLog
 
-from test_config_i import _plan, _runner
-from test_llm import Response
-
-
-BROKEN = "CREATE TEMP TRIGGER test BEFORE UPDATE ON account_user EXECUTE FUNCTION target()"
-FIXED = BROKEN.replace("TEMP ", "")
-
-
-def _broken():
-    plan = _plan("opening")
-    plan["stages"][0]["sql"].append(BROKEN)
-    return plan
-
-
-def _reply(value, finish="stop"):
-    r = Response(value if isinstance(value, str) else json.dumps(value), usage={"total_tokens": 10})
-    r._body["choices"][0]["finish_reason"] = finish
-    return r
+from agent_fakes import Response
+from agent_fakes import fake_runner as _runner
+from agent_fakes import rename_plan as _plan
+from sql_retry_helpers import BROKEN, FIXED
+from sql_retry_helpers import broken_plan as _broken
+from sql_retry_helpers import http_reply as _reply
+from sql_retry_helpers import schema_names as _schemas
 
 
 @pytest.fixture
@@ -75,10 +64,6 @@ def review(monkeypatch, tmp_path):
         return result, sent, preflights, runs, log.dir
 
     return run
-
-
-def _schemas(sent):
-    return [p["response_format"].get("json_schema", {}).get("name") for p in sent]
 
 
 @pytest.mark.parametrize("compact", [False, True])

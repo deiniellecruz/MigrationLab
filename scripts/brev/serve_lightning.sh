@@ -60,7 +60,7 @@ if [ -z "${CUDA_HOME:-}" ] && [ -d "$CU_LIB" ]; then
   ln -sf "$LIBCUDA" "$CU_LIB/stubs/libcuda.so"
 fi
 
-# "1x H100 (max throughput)" recipe from the model card (research/history/bounties.md, section 5).
+# "1x H100 (max throughput)" recipe from the model card.
 # No speculative decoding, so no draft model (research/results/model-inventory.md).
 FLAGS=(
   --revision "$REVISION"

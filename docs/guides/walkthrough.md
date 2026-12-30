@@ -31,7 +31,7 @@ The middle column is our reading of what each failure would mean in a live shop.
 | 711–788 s | Model call 4: revise from that evidence | Dry run: no problems |
 | 788–922 s | **Attempt 2** on the runner | **PASS**: all 65 checks |
 
-![Dashboard: what broke in attempt 1, with the recorded database error for each failed check](../images/ui-diagnosis.png)
+![Run overview: what broke in attempt 1, with the recorded database error for each failed check](../images/ui-diagnosis.png)
 
 The fix was to remove the foreign key from the new table:
 

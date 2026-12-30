@@ -18,3 +18,7 @@ Everything behind the experiments. You do not need it to run, change or extend t
 **Hidden from evaluated agents:** all of `scenarios/`, `evaluation/evals/` and the second judge's results. Never put them in prompts, tools or feedback. [AGENTS.md](../AGENTS.md#hidden-from-evaluated-agents) has the full list.
 
 Records in `history/` and `snapshots/` still name older paths.
+
+**Cluster labels:** current copies use generic Slurm wording in place of the hosting institution's name and site-specific example connection labels, including in historical prose. Earlier commits are unchanged and remain public.
+
+**Redacted public copies:** `results/dry-run-accuracy-20261225.jsonl` and `results/dry-run-accuracy-20261225-2.jsonl` show `<HOME>` in place of a personal home directory.

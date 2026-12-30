@@ -1,6 +1,8 @@
 # Fixtures
 
-Small sanitized copies of real runs. The first four come from the `feasibility-v1` checkpoint and use contract `migproto.events/v0`; `agent-repair-move-columns/` uses `migproto.contracts/v1` (see `docs/contracts/README.md`). Outcomes and provenance are copied unchanged. Each directory has a `manifest.json` with the source run id, verdict and sanitization notes. Generated with `scripts/export_example.py`.
+Small sanitized copies of real runs, kept as records. They are not live results. Runs made today write `migproto.contracts/v1`. The Tickets app in [`apps/tickets/`](apps/tickets) is not one of these fixtures.
+
+The first four come from the `feasibility-v1` checkpoint and use contract `migproto.events/v0`; `agent-repair-move-columns/` uses `migproto.contracts/v1` (see `docs/contracts/README.md`). Outcomes and provenance are copied unchanged. Each directory has a `manifest.json` with the source run id, verdict and sanitization notes. The exporter is [`scripts/export/export_example.py`](../scripts/export/export_example.py); it never replaces an existing fixture.
 
 | Fixture | Source run | Kind | Verdict | Checks |
 |---|---|---|---|---|

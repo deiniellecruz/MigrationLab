@@ -26,7 +26,7 @@ configuration, and retained by the offline evaluation reader.
 
 ## Local evidence
 
-Evidence directory: `runs/phase4a-customer-events/` (ignored). No inference, ARC job, trainer,
+Evidence directory: `runs/phase4a-customer-events/` (ignored). No inference, Slurm job, trainer,
 Saleor judge, or application server was used for the bounded control checks.
 
 Eight synthetic database regression cases in `tests/dry_run/test_preflight.py` passed. Independent controls

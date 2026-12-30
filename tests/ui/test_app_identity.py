@@ -87,46 +87,7 @@ def test_ticket_failures_are_not_described_with_saleor_words(conn):
     assert title(OLD) == "A customer created by the old app did not work in the new app"
 
 
-def test_tickets_stay_out_of_activities(conn):
-    activities = query.scenario_activity_overview(conn)["activities"]
-    assert [a["scenario"] for a in activities] == ["rename-note"]
-    assert {r["run_id"] for r in activities[0]["runs"]} == {SALEOR, OLD}
-
-
-def test_another_application_is_never_paired_or_scored(tmp_path):
-    # The worst case: it claims a Saleor scenario inside a real batch.
-    ids = [f"20261227-11000{n}-agent-loop-llm" for n in range(3)]
-    for run_id, app, topology in zip(ids, (None, "tickets", None), ("roles", "single", "single")):
-        write_run(tmp_path, run_id, summary_app=app, topology=topology)
-    batch = tmp_path / "brev-batch-20261227-110000"
-    batch.mkdir()
-    (batch / "CONFIG-NOTE").write_text("CONFIGURATION B synthetic")
-
-    def rows(*chosen):
-        (batch / "runs.jsonl").write_text("".join(json.dumps(
-            {"n": n, "run_id": ids[i], "scenario": "rename-note", "topology": topology}) + "\n"
-            for n, (i, topology) in enumerate(chosen, 1)))
-
-    labels = tmp_path / "labels"
-    labels.mkdir()
-    (labels / "rename-note.json").write_text(json.dumps(
-        {"plans": {"p": {"verdict": "PASS", "recommendation": "staged_rollout"}}}))
-    rows((0, "roles"), (1, "single"))
-    assert server.counterpart(tmp_path, ids[0])["counterparts"] == []
-    assert server.counterpart(tmp_path, ids[1])["reason"] == server.NOT_COMPARED
-    setups = query.topology_comparison(tmp_path)["configurations"][0]["setups"]
-    assert (setups["roles"]["reviews"], setups["single"]["reviews"]) == (1, 0)
-    detail = {r["run_id"]: r for r in query.batch_detail(
-        tmp_path, batch.name, expected_root=labels)["runs"]}
-    assert detail[ids[1]]["app_id"] == "tickets"
-    assert detail[ids[0]]["expected"] is not None   # control: a label exists for this scenario
-    assert detail[ids[1]]["expected"] is None and detail[ids[1]]["matches_expected"] is None
-
-    rows((0, "roles"), (2, "single"))   # control: the same pair with no app_id still matches
-    assert [c["run_id"] for c in server.counterpart(tmp_path, ids[0])["counterparts"]] == [ids[2]]
-
-
-def test_api_shows_the_application_and_the_picker_does_not_offer_tickets(root, conn):
+def test_api_shows_the_application(root, conn):
     httpd = server.LocalHTTPServer(("127.0.0.1", 0), server.make_handler(
         conn, threading.Lock(), runs_root=root))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -137,8 +98,6 @@ def test_api_shows_the_application_and_the_picker_does_not_offer_tickets(root, c
     try:
         assert get(f"/api/run?id={TICKETS}")["meta"]["app_id"] == "tickets"
         assert get(f"/api/run?id={OLD}")["meta"]["app_id"] is None
-        assert get(f"/api/runs/{TICKETS}/counterpart")["reason"] == server.NOT_COMPARED
-        assert "tickets" not in json.dumps(get("/api/scenarios")).lower()
     finally:
         httpd.shutdown()
         httpd.server_close()
@@ -152,8 +111,7 @@ def test_a_live_review_refuses_the_tickets_scenario():
 
 def test_the_page_escapes_the_application_and_claims_no_second_judge():
     source = APP_JS.read_text(encoding="utf-8")
-    assert "Old Saleor + New Saleor" not in source
-    assert "${esc(appStack(run))}" in source
+    assert "if (runs.some(isOtherApp))" in source   # another application is never compared
     if not (node := shutil.which("node")):
         return   # the assertions below need a JavaScript engine; the ones above always run
     helpers = "\n".join(re.search(pattern, source, re.S | re.M).group() for pattern in (
@@ -163,14 +121,12 @@ def test_the_page_escapes_the_application_and_claims_no_second_judge():
              {"app_id": "saleor", "verdict": "PASS"}, {"verdict": "PASS"},
              {"app_id": "<img src=x>", "verdict": "FAIL"}]
     script = (f"{helpers}\nconsole.log(JSON.stringify({json.dumps(cases)}.map((meta) => "
-              "[appBadges({meta}), appStack({meta})])))")
+              "appBadges({meta}))))")
     out = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True,
                                     check=True).stdout)
-    (passed, stack), (failed, _), (saleor, saleor_stack), (old, old_stack), (hostile, _) = out
+    passed, failed, saleor, old, hostile = out
     assert "application: Tickets" in passed and "Runner PASS, no second judge" in passed
-    assert stack == "Old Tickets + New Tickets + PostgreSQL"
     assert "PASS" not in failed and "no second judge" in failed
     assert "application: Saleor" in saleor and "judge" not in saleor
-    assert saleor_stack == "Old Saleor + New Saleor + PostgreSQL"
-    assert "unknown" in old and "Saleor" not in old + old_stack and "judge" not in old
+    assert "unknown" in old and "Saleor" not in old and "judge" not in old
     assert "<img" not in hostile and "&lt;img" in hostile

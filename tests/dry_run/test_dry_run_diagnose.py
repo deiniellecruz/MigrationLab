@@ -3,7 +3,6 @@ from unittest.mock import patch
 
 import pytest
 
-from test_strict import needs_db
 
 from migproto.dry_run import dry_diagnose, preflight
 
@@ -45,21 +44,21 @@ def test_relation_text():
     assert "stage b" in dry_diagnose.missing_relation(quoted, "a", "Public.Zz_Map")
 
 
-@needs_db
+@pytest.mark.seed
 def test_missing_relation_names_the_later_stage(on):
     report = preflight.dry_run("merge-duplicates", plan(("function", FUNC), ("relation", VIEW)))
     found, = report["first_error"]["diagnosis"]
     assert "public.zz_map" in found and "stage relation (listed later)" in found
 
 
-@needs_db
+@pytest.mark.seed
 def test_duplicate_email_reports_what_each_stage_changed(on):
     report = preflight.dry_run("merge-duplicates", plan(("merge", NOTHING), ("lower", LOWER)))
     found, = report["first_error"]["diagnosis"]
     assert "12 before the first stage, 12 after merge, 12 when lower failed" in found
 
 
-@needs_db
+@pytest.mark.seed
 @pytest.mark.saleor
 @pytest.mark.parametrize("stages", [
     [("relation", VIEW), ("function", FUNC)], [("apart", APART), ("lower", LOWER)]])
@@ -67,7 +66,7 @@ def test_good_controls_get_no_diagnosis(on, stages):
     assert preflight.dry_run("merge-duplicates", plan(*stages))["first_error"] is None
 
 
-@needs_db
+@pytest.mark.seed
 @pytest.mark.parametrize("sql", [
     "UPDATE account_user SET nope = 1",                      # another kind of error
     "CREATE TABLE t (a int UNIQUE); INSERT INTO t VALUES (1), (1)"])   # another table's key
@@ -76,7 +75,7 @@ def test_other_errors_get_none(on, sql):
     assert first["stage"] == "s" and "diagnosis" not in first
 
 
-@needs_db
+@pytest.mark.seed
 def test_off_by_default_and_changes_nothing_else(monkeypatch):
     bad = plan(("merge", NOTHING), ("lower", LOWER))
     off = preflight.dry_run("merge-duplicates", bad)
@@ -87,7 +86,7 @@ def test_off_by_default_and_changes_nothing_else(monkeypatch):
     assert on == off
 
 
-@needs_db
+@pytest.mark.seed
 def test_unavailable_count_preserves_original_error(on, monkeypatch):
     monkeypatch.setattr(preflight, "FACTS", False)
     p = plan(("rename", "ALTER TABLE account_user RENAME COLUMN email TO audit_email"),
@@ -98,7 +97,7 @@ def test_unavailable_count_preserves_original_error(on, monkeypatch):
     assert report["first_error"]["stage"] == "lower"
 
 
-@needs_db
+@pytest.mark.seed
 def test_account_user_primary_key_has_no_email_diagnosis(on):
     sql = ("UPDATE account_user SET id = (SELECT min(id) FROM account_user) "
            "WHERE id = (SELECT max(id) FROM account_user)")
@@ -107,7 +106,7 @@ def test_account_user_primary_key_has_no_email_diagnosis(on):
     assert "diagnosis" not in report["first_error"]
 
 
-@needs_db
+@pytest.mark.seed
 def test_unavailable_counts_are_not_replaced_with_older_values(on, monkeypatch):
     count_original = dry_diagnose.Diagnosis._count
     # Simulate failures as count connections open, leaving preflight's other connections intact.

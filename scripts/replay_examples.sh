@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Replay the recorded runs in examples/, and nothing else, at http://127.0.0.1:8765/.
 #
-# Plain `migproto ui` also loads runs/, writes data/memory.sqlite, can start reviews, and lets
-# evidence chat call a configured model. This wrapper uses an empty runs directory and a
-# throwaway store, read-only, with no model or tracing settings. It never installs anything.
+# Plain `migproto ui` also loads runs/ and writes data/memory.sqlite. This wrapper uses an empty
+# runs directory and a throwaway store, with no model or tracing settings. It never installs
+# anything.
 set -euo pipefail
 
 usage() {
@@ -51,7 +51,7 @@ mkdir -- "$tmp/runs"
 # In the background, so that a signal sent to this script alone also stops the server. The CLI
 # is called directly: `uv run` would also obey UV_PROJECT and could run another checkout.
 PYTHONDONTWRITEBYTECODE=1 .venv/bin/migproto ui \
-  --host 127.0.0.1 --port "$port" --read-only \
+  --host 127.0.0.1 --port "$port" \
   --db "$tmp/evidence.sqlite" --runs "$tmp/runs" &
 server=$!
 wait "$server"

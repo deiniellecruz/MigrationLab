@@ -1,6 +1,6 @@
 # Client interface
 
-Status: **proposed 2026-12-28, awaiting Harsha's review. Nothing here is built.**
+Status: **proposed 2026-12-28, awaiting Harsha's review.** The client interface is not built. One part exists for Tickets only: the [schema comparison](#migrations) for `state_only`, which passed [focused Linux verification](../guides/adapters.md#schema-comparison-check).
 
 A *client* is an application that uses the database being migrated. This design lets MigrationLab test a migration against any client, in any language, without editing the runner. It is the first half of the [roadmap](../roadmap.md) goal. The database half is separate, and everything below stays on PostgreSQL.
 
@@ -105,7 +105,7 @@ Two built-in engines cover most tools:
 
 Django keeps its existing engine. A plan's `deploy_new` stage has two modes: `apply` runs the new version's own migration, and `state_only` expects the plan's SQL to have made the change already. Each mode can name its own migration, as Tickets does today.
 
-**`state_only` needs a stronger check.** The runner now accepts a `state_only` migration if its SQL does not contain the word `ALTER`. A migration that ran `DROP TABLE` would pass that check. For new clients, the runner will compare the schema before and after instead. Saleor keeps the current check, because changing it could alter recorded verdicts.
+**`state_only` compares the schema.** For Tickets, the runner now reads the schema before and after the migration, and any difference fails the check. New clients would use the same comparison, each naming its migration tool's own bookkeeping table to leave out. It does not check rows, permissions or some other objects; see its [limits](../guides/adapters.md#state-only-migrations). Saleor keeps the older check, which only looks for the word `ALTER` in the SQL and would miss a `DROP TABLE`. Changing it could alter recorded verdicts.
 
 ## What the runner does with it
 

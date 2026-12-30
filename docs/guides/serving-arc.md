@@ -1,6 +1,6 @@
-# Serving Qwen3.8-27B on NC State ARC
+# Serving Qwen3.8-27B on a Slurm cluster
 
-The model runs on an ARC GPU node. The runner, Saleor, Postgres and all results stay on the
+The model runs on a cluster GPU node. The runner, Saleor, Postgres and all results stay on the
 runner machine, which reaches the model through an SSH tunnel. No Brev instance is involved.
 
 ## Rules this setup follows
@@ -19,13 +19,13 @@ runner machine, which reaches the model through an SSH tunnel. No Brev instance 
 | `python`, `venv`, `bin` | Self-contained Python 3.12, vLLM 0.27.1, `uv` |
 | `cache`, `tmp` | Download and compile caches |
 
-The Python is self-contained because ARC nodes do not all have the same system Python.
+The Python is self-contained because cluster nodes do not all have the same system Python.
 
 ## Start a session
 
-1. Connect the NC State VPN.
+1. Connect the cluster VPN.
 2. Copy `scripts/arc/serve_qwen.sh` and `scripts/arc/serve_qwen.sbatch` to `~/migrationlab-logs/`
-   on ARC.
+   on the cluster.
 3. Submit the server from the login node, in the home folder:
 
    ```bash
@@ -36,7 +36,7 @@ The Python is self-contained because ARC nodes do not all have the same system P
    The job keeps running if the VPN drops. It ends with `scancel <id>` (do this as soon as the
    reviews are done), at its time limit of 8 hours, or after 45 minutes without a request. The
    partition allows up to 8 days: for longer work, pass for example `sbatch --time=24:00:00`.
-   Check the limit you were given: ARC has replaced a requested limit before (2026-12-24).
+   Check the limit you were given: the cluster has replaced a requested limit before (2026-12-24).
    The log is `~/migrationlab-logs/serve-<id>.out`.
 4. Copy `serving.env` and `endpoint.key` from `~/migrationlab-logs/` to a private folder on the
    runner machine. Never commit the key.

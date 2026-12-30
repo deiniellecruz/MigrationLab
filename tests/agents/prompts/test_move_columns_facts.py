@@ -10,7 +10,7 @@ from migproto.agents.prompts import facts
 from migproto.core.config import SEED_DB
 from migproto.definitions.profile import profile_db
 
-from test_strict_reviews import review  # noqa: F401 - fixture
+from strict_review_fixture import review  # noqa: F401 - fixture
 
 
 def test_the_contract_says_how_both_versions_write_and_what_is_checked():

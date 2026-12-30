@@ -17,8 +17,12 @@ from migproto.agents.client.budget import ReviewBudget
 from migproto.agents.client.llm import LLM
 from migproto.core.runlog import RunLog
 
-from test_config_i import _plan, _runner
-from test_solo_sql_retry import FIXED, _broken, _reply, _schemas
+from agent_fakes import fake_runner as _runner
+from agent_fakes import rename_plan as _plan
+from sql_retry_helpers import FIXED
+from sql_retry_helpers import broken_plan as _broken
+from sql_retry_helpers import http_reply as _reply
+from sql_retry_helpers import schema_names as _schemas
 
 SNAPSHOT = {"version": failure_context.VERSION, "status": "available", "stage": "e",
             "constraints": [{"name": "snapshot_only_key", "kind": "unique", "columns": ["b", "a"]}],

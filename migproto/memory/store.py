@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS runs (
   command TEXT, verdict TEXT, elapsed_s REAL,
   checks_total INTEGER, provenance TEXT, model TEXT,
   meta_json TEXT, summary_json TEXT, manifest_json TEXT, model_calls_json TEXT,
-  request_json TEXT, topology TEXT,      -- Owner 2 review request / agent topology
+  request_json TEXT, topology TEXT,      -- review request / agent topology
   ingested_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS attempts (

@@ -2,7 +2,7 @@
 import json
 
 import pytest
-from test_evals import call, solo_run, write
+from review_records import call, solo_run, write
 
 from migproto import evals
 

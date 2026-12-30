@@ -9,15 +9,13 @@ from pathlib import Path
 import pytest
 
 from migproto.apps.saleor import saleor_tests
-from migproto.databases.postgresql import db
 from migproto.definitions import scenarios
-from migproto.runner import staged, strict, strict_merge
+from migproto.runner import staged, strict_merge
 from migproto.agents.prompts import facts
 from migproto.core.runlog import RunLog
 from migproto.apps.saleor.saleor_app import OpResult
 
-from test_strict import needs_db
-from test_strict_runs import SqlApp
+from sql_app import SqlApp
 
 ROOT = Path(__file__).resolve().parents[2]
 PLANS = ROOT / "research/scenarios/proposals/strict/merge-duplicates"
@@ -55,7 +53,7 @@ def run(monkeypatch, tmp_path):
     return go
 
 
-@needs_db
+@pytest.mark.seed
 @pytest.mark.parametrize("name", ["sweep", "redirect"])
 def test_good_plans_pass_every_strict_check(run, name):
     result, failed, log = run(name)
@@ -65,7 +63,7 @@ def test_good_plans_pass_every_strict_check(run, name):
         "strict.schema", "strict.merged", "strict.rerun"} <= done
 
 
-@needs_db
+@pytest.mark.seed
 @pytest.mark.parametrize("name, check", [
     ("deletes-at-once", "strict.row.8"), ("counts-twice", "strict.row.12"),
     ("rule-before-lowercase", "strict.row.10"), ("keeps-one-note", "strict.row.5"),

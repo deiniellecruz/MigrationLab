@@ -6,7 +6,7 @@ migproto_review_resources_server:
   resources_servers:
     migproto_review:
       entrypoint: app.py
-      migproto_root: /home/harsha/Documents/hackathon-gym
+      migproto_root: /absolute/path/to/MigrationLab  # placeholder: set to your checkout
       uv_bin: uv
       verify_timeout_s: 900
       max_concurrency: 1

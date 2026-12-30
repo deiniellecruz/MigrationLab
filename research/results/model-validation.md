@@ -295,7 +295,7 @@ verdict is `PASS`, while attempt-1 failures remain in the summary.
 ## Live Nemotron validation
 
 Provision the GPU only with event-provided NVIDIA Brev credits. Serve the pinned checkpoint
-and revision documented in `research/results/serving.md` and `research/history/bounties.md`; do not use a personal
+and revision documented in `research/results/serving.md` and the [historical serving notes](https://github.com/harsha711/MigrationLab/blob/1959374/research/history/bounties.md); do not use a personal
 cloud account or add draft models.
 
 Before running the controller, validate the endpoint:

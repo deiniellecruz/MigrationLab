@@ -22,7 +22,7 @@
 <rect x="30" y="266" width="210" height="190" rx="8" fill="#fff" stroke="#6b4fa0" stroke-width="2"/>
 <text class="k" x="50" y="294" style="fill:#6b4fa0">PROPOSES</text>
 <text class="h" x="50" y="322">Agent</text>
-<text class="b" x="50" y="348">Qwen3.8-27B on vLLM</text><text class="b" x="50" y="369">GPU at NC State ARC</text>
+<text class="b" x="50" y="348">Qwen3.8-27B on vLLM</text><text class="b" x="50" y="369">GPU on a Slurm cluster</text>
 <text class="b" x="50" y="402">Writes a staged plan,</text><text class="b" x="50" y="423">then revises it</text>
 
 <!-- dry run -->

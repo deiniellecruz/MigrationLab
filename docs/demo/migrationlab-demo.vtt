@@ -1,19 +1,19 @@
 WEBVTT
 
 00:00:00.000 --> 00:00:09.000
-An online shop cannot close while its database changes. For a while, the old and new versions of its app both serve customers.
+Most apps cannot shut down while their database changes. For a while, the old and new versions both serve users.
 
 00:00:09.000 --> 00:00:17.000
-If the change breaks the version that is still running, customers get errors, even when every test has passed.
+If the change breaks the version that is still running, users get errors, even when every test has passed.
 
 00:00:17.000 --> 00:00:26.000
-Here is an example we built with Saleor, an open-source shop. We rename one column. All 110 Saleor tests we ran pass.
+Here is an example recorded with an open-source app. We rename one column. All 110 of the app's own tests that we ran pass.
 
 00:00:26.000 --> 00:00:38.000
-But the old app still asks for the old name. Reading, saving and creating a customer all fail.
+But the old app still asks for the old name. Reading, saving and creating a user all fail.
 
 00:00:38.000 --> 00:00:47.000
-MigrationLab finds this before customers do. An AI agent writes a step-by-step plan, and a runner tries it on both versions.
+MigrationLab finds this before users do. An AI agent writes a step-by-step plan, and a runner tries it on both versions.
 
 00:00:47.000 --> 00:00:54.000
 The agent only proposes. The runner decides. Now watch it handle a harder change: moving two columns to a new table.
@@ -22,7 +22,7 @@ The agent only proposes. The runner decides. Now watch it handle a harder change
 This is a recorded review with a 27-billion-parameter model. Its first draft has an SQL error. The dry run reports it.
 
 00:01:02.000 --> 00:01:10.000
-The second draft runs, but customers cannot be created. The third fixes that, and one warning is left.
+The second draft runs, but users cannot be created. The third fixes that, and one warning is left.
 
 00:01:10.000 --> 00:01:17.000
 The agent has no dry-run fixes left, so this plan goes to the real test.
@@ -34,10 +34,10 @@ The runner starts the old app, builds the new table beside it, and copies the ro
 Then the new app starts, and the runner checks that each version can read what the other saved.
 
 00:01:35.000 --> 00:01:44.000
-But the old app cannot delete a customer. The runner refuses to drop the old columns, so no data is removed.
+But the old app cannot delete a user. The runner refuses to drop the old columns, so no data is removed.
 
 00:01:44.000 --> 00:01:57.000
-Attempt 1 fails. 147 background requests hit errors. In a live shop, real people would have seen them.
+Attempt 1 fails. 147 background requests hit errors. In a live app, real people would have seen them.
 
 00:01:57.000 --> 00:02:07.000
 The runner's evidence goes back to the agent. It finds the cause and removes the link that blocked the delete.
@@ -52,7 +52,7 @@ Attempt 2 starts again from the same data. The old app serves requests while the
 This time both versions agree at every step, including deletes. The old app is stopped before the old columns go.
 
 00:02:39.000 --> 00:02:49.000
-Attempt 2 passes all 65 checks. No request failed. Saleor's own tests, a separate judge, passed too.
+Attempt 2 passes all 65 checks. No request failed. The app's own tests, a separate judge, passed too.
 
 00:02:49.000 --> 00:03:00.000
-This is one recorded review, not a success rate. A harder case, merging duplicate customers, is still unsolved.
+This is one recorded review, not a success rate. A harder case, merging duplicate users, is still unsolved.

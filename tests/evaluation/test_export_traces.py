@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "export"))
 
 import export_traces  # noqa: E402
-from test_evals import solo_run  # noqa: E402
+from review_records import solo_run  # noqa: E402
 
 from migproto import evals  # noqa: E402
 

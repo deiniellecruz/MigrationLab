@@ -37,7 +37,7 @@ replay_file.write_text(interchange.dumps(doc), encoding="utf-8")
 print(interchange.write_run(interchange.loads(replay_file.read_bytes()), root))
 PYTHON
 
-uv run --offline --no-sync --no-env-file migproto ui --read-only --host 127.0.0.1 \
+uv run --offline --no-sync --no-env-file migproto ui --host 127.0.0.1 \
   --db "$replay_tmp/evidence.sqlite" --runs "$replay_tmp/examples"
 )
 ```

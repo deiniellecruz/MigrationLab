@@ -10,7 +10,26 @@ Read the [contribution rules](../../CONTRIBUTING.md) first. To help with the nex
 2. Open its [event log](../../examples/agent-repair-move-columns/events.jsonl) and find a check with `"status": "FAIL"` in attempt 1.
 3. Write two or three sentences on what broke, which app version was affected and which fields show it. Note anything the walkthrough left unclear.
 
-A useful note names the check and lets another reader reach the same conclusion from the file. It can grow into [starter idea 1](../release/v0.1.0/starter-issues.md#1-explain-the-five-recorded-examples).
+A useful note names the check and lets another reader reach the same conclusion from the file.
+
+## Research hypotheses
+
+Can agents use execution feedback to repair hard migrations on a small inference budget? Start with `solo`, one agent that plans and revises in a single conversation. Compare it with the same agent bringing in a specialist for an unresolved question, with both agents' costs counted against the same budget. Other comparisons can test on-demand context, different repair scopes, several agents, or a strong single model. Small-model systems may total at most 33B parameters across all models. A comparison with a strong model remains open.
+
+Saleor's merge-duplicates task merges duplicate customers while old and new app versions share the database. In two Qwen trials, [0 of 25 counted reviews passed](../../research/decisions/swarm.md#results-of-both-merge-duplicates-trials-2026-12-26). A pass needs both our project-authored runner and [Saleor's independent tests](../../research/evaluation/saleor-judge/README.md), which were not run because no plan passed the runner. The cause is still unknown.
+
+| Hypothesis | Comparison or diagnostic | Supporting evidence |
+|---|---|---|
+| Agents lack migration rules | Compare reviews with and without a general rules sheet | Fewer rule violations and more plans that pass both judges |
+| Agents lack schema or app context | Compare fixed context with on-demand, read-only facts | More correct repairs after relevant lookups |
+| Agents plan stages poorly | Compare reviews with and without a required stage outline before SQL | Fewer ordering failures |
+| Repair scope is poorly matched | Repair the same draft by statement, stage or full plan | More repairs without new failures ([one early test](../../research/decisions/swarm.md#partial-fixes-tested-and-not-used-2026-12-26) showed no gain) |
+| The evaluator misjudges plans | Run known-good and known-bad plans through both judges | Either judge rejects a good plan, or both accept a bad plan |
+| Model capability is the limit | Change only the model | A stronger model passes where the small one fails |
+
+Match cases and budgets, and change one factor at a time. Report both verdicts, every attempt, total tokens across all agents, and negative results. Never show evaluated agents held-out cases, reference answers, judge scores or raw rows. Phase 9 is paused, so propose live comparisons in an issue and wait for approval.
+
+To start without a GPU, compare the [first move-columns plan](../../examples/agent-repair-move-columns/plan-a1-saleor-customer-profile.json) with its [revision](../../examples/agent-repair-move-columns/plan-a2-saleor-customer-profile.json). Use the [event log](../../examples/agent-repair-move-columns/events.jsonl) to cite the failed check and describe the smallest repair that addresses it. Mark anything the record cannot establish as unknown, and keep the example plans and events out of model prompts.
 
 ## Run focused CPU tests
 
@@ -18,14 +37,14 @@ You need [`uv`](https://docs.astral.sh/uv/). On Linux, macOS or WSL2, run these 
 
 ```bash
 env -u UV_PROJECT_ENVIRONMENT uv sync --locked   # may download packages
-env -u UV_PROJECT_ENVIRONMENT uv run --no-sync pytest -q --tier cpu tests/core/test_lock.py tests/memory/test_owner2.py
+env -u UV_PROJECT_ENVIRONMENT uv run --no-sync pytest -q --tier cpu tests/core/test_lock.py tests/memory/test_controller_records.py
 ```
 
 This checks the execution lock and evidence replay from a synthetic run. The [running guide](running.md#tests) covers the full CPU tier.
 
 ## Test your platform
 
-Linux is the verified reference. We have not yet run macOS, WSL2 or native Windows, so a report from any of them is useful, including one where everything passes.
+Linux is the verified reference. CI passes the full CPU tier on macOS and a portable subset on native Windows, and one contributor has checked that subset by hand on Windows 11. Nobody has yet on macOS. WSL2 has not been run at all. A report from any of them is useful, including one where everything passes.
 
 1. Check the [scope for your platform](running.md#platforms) and install with its steps.
 2. Start the [replay](running.md#replay-recorded-runs), open a recorded run, then stop it with Ctrl+C.
@@ -34,17 +53,12 @@ Linux is the verified reference. We have not yet run macOS, WSL2 or native Windo
 
 ## Pick a task
 
-The [draft starter ideas](../release/v0.1.0/starter-issues.md) list files and acceptance criteria.
+The [open issues](https://github.com/harsha711/MigrationLab/issues) list files and acceptance criteria. New here? Start with a [good first issue](https://github.com/harsha711/MigrationLab/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22). These ideas have no issue yet:
 
 | Task | Start in | Done when |
 |---|---|---|
-| [Profile evidence ingest and queries](../release/v0.1.0/starter-issues.md#8-profile-evidence-ingest-and-queries) | [`test_owner2.py`](../../tests/memory/test_owner2.py) and the [synthetic run](../../tests/memory/fixtures/owner2-synthetic-loop) | You report repeated CPU timings and peak Python allocations for ingest and queries, with checks on the returned evidence |
-| [Test lock contention and handoff](../release/v0.1.0/starter-issues.md#7-test-execution-lock-contention-and-handoff) | [`test_lock.py`](../../tests/core/test_lock.py) | Every contender is refused with the holder's metadata. After the holder exits normally, one contender acquires the lock, publishes its metadata and clears it on release |
+| [Profile evidence ingest and queries](#profile-evidence-ingest-and-queries) | [`test_controller_records.py`](../../tests/memory/test_controller_records.py) and the [synthetic run](../../tests/memory/fixtures/synthetic-review) | You report repeated CPU timings and peak Python allocations for ingest and queries, with checks on the returned evidence |
 | Test that evidence keeps its scope | [`test_interchange.py`](../../tests/memory/test_interchange.py) and [`test_store.py`](../../tests/memory/test_store.py) | Same-named checks from different runs and attempts stay separate, and missing scope stays null |
-| Improve replay accessibility | [`app.js`](../../migproto/ui/static/app.js) and starter ideas [2](../release/v0.1.0/starter-issues.md#2-label-the-run-table-for-screen-readers) and [5](../release/v0.1.0/starter-issues.md#5-manage-keyboard-focus-in-the-drawer-and-tour) | Keyboard or screen reader steps work, and you name the browser and tools used |
-| Test provider errors with mocked HTTP | [`test_compatible_transport.py`](../../tests/agents/client/test_compatible_transport.py) | A new case, such as a timeout or malformed body, checks retries, token reservations and key redaction with no external call |
-
-For lock tests, point `MIGPROTO_LOCK_PATH` at one temporary file and synchronize the contenders with a barrier or events. Use bounded waits and clean up child processes on failure.
 
 ### Profile evidence ingest and queries
 
@@ -66,7 +80,7 @@ from time import process_time
 
 from migproto.memory import query, store
 
-fixture = Path("tests/memory/fixtures/owner2-synthetic-loop")
+fixture = Path("tests/memory/fixtures/synthetic-review")
 with TemporaryDirectory() as temp:
     work = Path(temp)
     runs = work / "runs"

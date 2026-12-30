@@ -1,5 +1,7 @@
 """Reproducible environment setup: services, pinned clone, worktrees, venv."""
 
+import ctypes
+import ctypes.util
 import os
 import shutil
 import subprocess
@@ -31,6 +33,18 @@ def sh(log: RunLog, cmd: list[str], cwd=None, env=None, check=True) -> subproces
     return proc
 
 
+def check_system_packages() -> None:
+    """Fail before the long steps, which would report these two late and unclearly."""
+    if not VENV.exists() and not shutil.which("cc"):
+        raise RuntimeError("BLOCKER: a C compiler (cc) is needed to build one of Saleor's "
+                           "packages. On Debian or Ubuntu: sudo apt install build-essential")
+    try:
+        ctypes.CDLL(ctypes.util.find_library("magic") or "libmagic.so.1")
+    except OSError as exc:
+        raise RuntimeError("BLOCKER: Saleor needs libmagic. "
+                           "On Debian or Ubuntu: sudo apt install libmagic1") from exc
+
+
 def ensure_services(log: RunLog) -> None:
     try:
         info = sh(log, ["docker", "info"], check=False)
@@ -58,9 +72,14 @@ def ensure_services(log: RunLog) -> None:
 
 def ensure_clone(log: RunLog) -> None:
     VENDOR.mkdir(exist_ok=True)
-    if not (SALEOR_CLONE / ".git").exists():
+    # A download that failed halfway leaves .git without the pinned branch, so check for both.
+    started = (SALEOR_CLONE / ".git").exists()
+    if not started or sh(log, ["git", "rev-parse", "--verify", "-q", "refs/heads/pinned"],
+                         cwd=SALEOR_CLONE, check=False).returncode:
         sh(log, ["git", "init", "-q", str(SALEOR_CLONE)])
-        sh(log, ["git", "remote", "add", "origin", SALEOR_REPO], cwd=SALEOR_CLONE)
+        sh(log, ["git", "config", "remote.origin.url", SALEOR_REPO], cwd=SALEOR_CLONE)
+        sh(log, ["git", "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"],
+           cwd=SALEOR_CLONE)
         sh(log, ["git", "fetch", "-q", "--depth", "1", "origin", SALEOR_COMMIT], cwd=SALEOR_CLONE)
         sh(log, ["git", "checkout", "-q", "-b", "pinned", "FETCH_HEAD"], cwd=SALEOR_CLONE)
         sh(log, ["git", "config", "user.email", "migproto@local"], cwd=SALEOR_CLONE)
@@ -108,6 +127,7 @@ def ensure_venv(log: RunLog) -> None:
 
 def run(log: RunLog) -> dict:
     t0 = time.monotonic()
+    check_system_packages()
     ensure_services(log)
     ensure_clone(log)
     ensure_worktrees(log)

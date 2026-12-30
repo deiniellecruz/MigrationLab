@@ -1,8 +1,8 @@
 # Tickets application only, Python 3.12, installed into apps/tickets/.venv. Not part of the root project.
-asgiref==3.8.1
-django==5.2.18
-psycopg[binary]==3.3.6
-psycopg-binary==3.3.6
-sqlparse==0.5.3
+asgiref==3.14.0
+django==5.2.20
+psycopg[binary]==3.3.11
+psycopg-binary==3.3.11
+sqlparse==0.6.1
 typing-extensions==4.16.0
-tzdata==2026.5 ; sys_platform == "win32"
+tzdata==2026.6 ; sys_platform == "win32"

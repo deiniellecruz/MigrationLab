@@ -11,7 +11,8 @@ from migproto.agents.prompts import roles
 from migproto.agents.client.budget import ReviewBudget
 from migproto.core.runlog import RunLog
 
-from test_config_i import FakeLLM, _runner  # noqa: E402  (same directory, rootdir import)
+from agent_fakes import FakeLLM
+from agent_fakes import fake_runner as _runner
 
 PROBE = {"point": "before d", "writes": [{"write": "UPDATE ...", "after": {"note": "x"}}]}
 

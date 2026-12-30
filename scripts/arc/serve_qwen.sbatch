@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Submit on the ARC login node: sbatch migrationlab-logs/serve_qwen.sbatch
+# Submit on the cluster login node: sbatch migrationlab-logs/serve_qwen.sbatch
 # Serves Qwen through serve_qwen.sh until the reviews are done (scancel), the time limit is
 # reached, or nobody has used the model for IDLE_MIN minutes, so a dropped VPN or a crashed
 # runner machine does not keep the GPU for hours.

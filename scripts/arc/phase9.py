@@ -395,7 +395,7 @@ def check_endpoint(url: str) -> str:
     u = urlparse(url)
     if (u.scheme != "http" or u.hostname != "127.0.0.1" or not u.port or u.username or u.password
             or u.path.rstrip("/") != "/v1" or u.query or u.fragment):
-        raise Refused("the endpoint must be http://127.0.0.1:PORT/v1 (the ARC tunnel)")
+        raise Refused("the endpoint must be http://127.0.0.1:PORT/v1 (the cluster tunnel)")
     return f"http://127.0.0.1:{u.port}/v1"
 
 

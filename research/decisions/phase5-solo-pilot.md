@@ -7,7 +7,7 @@ Status: All eight reviews completed on 2026-12-27 (America/Los_Angeles). Indepen
 Does the combined recovery/probe package yield more joint passes or better diagnosis than current
 full-history solo within the same budget? Eight reviews are fixed in advance: two replicates of
 arms A and B on each development scenario, `move-columns` and `merge-duplicates`. All share one
-Qwen3.8-27B-FP8 server on ARC with vLLM 0.27.1; record exact revision, quantization, allocation,
+Qwen3.8-27B-FP8 server on a Slurm cluster with vLLM 0.27.1; record exact revision, quantization, allocation,
 endpoint and serving flags from the actual serving record. No other models, training or Brev.
 
 Both arms use full solo history and ordinary validation-retry history. A explicitly disables all
@@ -136,7 +136,7 @@ were unavailable. The 608,763 total tokens include 112,608 cached prompt tokens 
 fit within the fixed 880,000 cap. B used fewer tokens on move (79,036 vs 175,661)
 and more on merge (209,213 vs 144,853). These comparisons include different stopping
 points and cannot establish a general efficiency gain. The supervisor recorded $0.00 in
-model API charges. ARC allocation cost is unknown. Review latencies overlap, and the
+model API charges. Cluster allocation cost is unknown. Review latencies overlap, and the
 batch ran from about 08:38:39 to 09:00:53 UTC.
 
 ### Dry-run results and diagnostic opportunities
@@ -185,9 +185,9 @@ record, serving settings, and worker logs. Per-run records contain the attempt c
 dry-run reports and transcripts. The driver followed the fixed launch order with eight
 local workers and one large runner at a time. External tracing was disabled.
 
-The ARC job was `367866` (prerequisite `367862`) on `c59` with one NVIDIA RTX PRO
+The Slurm job was `367866` (prerequisite `367862`) on a compute node with one NVIDIA RTX PRO
 6000 Blackwell Max-Q Workstation Edition GPU, driver `615.71.09`. The recorded 45-minute limit ran
-from 08:35:46 to 09:20:46 UTC. The dedicated tunnel had exited at follow-up and ARC SSH was
+from 08:35:46 to 09:20:46 UTC. The dedicated tunnel had exited at follow-up and SSH access to the cluster was
 unreachable after the deadline, so final Slurm accounting could not be verified.
 
 The served alias `qwen3.8-27b` at `http://127.0.0.1:38146/v1` resolved to

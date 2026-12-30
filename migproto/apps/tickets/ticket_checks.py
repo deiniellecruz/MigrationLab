@@ -10,6 +10,7 @@ import hashlib
 import json
 from dataclasses import dataclass, field
 
+from ...databases.base import DatabaseAdapter, schema_changes
 from ...databases.postgresql import db
 from ...core.runlog import MANUAL, RunLog
 from ...definitions import plans
@@ -20,6 +21,7 @@ TABLE = "tickets_ticket"
 OLD, NEW = "memo", "internal_memo"
 OLD_VERSION = "tickets-old"
 MIGRATION = "0002_rename_memo"
+MIGRATION_LEDGER = "public.django_migrations"   # Django writes here on every migrate
 VERSIONS = {"state_only": "tickets-new", "apply": "tickets-immediate"}
 # case -> (application that writes, operation); the other application must read the value back.
 CASES = {"old_write_new_read": ("old", "write"), "new_write_old_read": ("new", "write"),
@@ -300,6 +302,34 @@ def after_sql(ctx: Context, st: dict) -> None:
     for column in needed:
         _preserved(ctx, sid, column)
     _smoke(ctx, sid)
+
+
+def read_schema(database: DatabaseAdapter, dbname: str) -> tuple[dict | None, str | None]:
+    """The run database's schema objects, or why they could not be read. The reason leaves out the
+    server's message, which can quote definitions or connection details."""
+    try:
+        return database.schema_objects(dbname, (MIGRATION_LEDGER,)), None
+    except Exception as exc:
+        state = getattr(exc, "sqlstate", None)
+        return None, type(exc).__name__ + (f" (SQLSTATE {state})" if state else "")
+
+
+def state_only(ctx: Context, sid: str, before: dict | None, after: dict | None,
+               error: str | None = None) -> bool:
+    """The deployed migration left the database schema as it was. An unread schema is an error."""
+    if error is None and (before is None or after is None):
+        error = "schema was not read"
+    changes = None if error else schema_changes(before, after)
+    altered = None if error else any(changes.values())
+    return ctx.check(
+        f"{sid}.django_migration_is_state_only", altered is False, app_version="new",
+        outcome="error" if error else None,
+        error=f"schema not compared: {error}" if error else None,
+        msg="compares schema definitions just before and after the migration, without "
+            f"{MIGRATION_LEDGER}; rows, permissions, policies, rules and comments are not checked",
+        expected={"alters_schema": False},
+        observed={"alters_schema": altered, "read_before": before is not None,
+                  "read_after": after is not None, **(changes or {})})
 
 
 def deployed(ctx: Context, sid: str) -> None:

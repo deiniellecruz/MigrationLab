@@ -28,11 +28,9 @@ from migproto.ui.server import LocalHTTPServer
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="the launcher is a bash script")
 
 ROOT = Path(__file__).resolve().parents[2]
-BATCHES = Path(__file__).parent / "fixtures" / "batches"
 FIXTURES = {"unsafe-rename", "scripted-sync-failure", "scripted-staged-success",
             "live-ordering-revision", "agent-repair-move-columns"}
 PRIVATE_RUN = "20260101-010101-private"
-PRIVATE_BATCH = "brev-batch-20260101-100000"
 STORED_RUN = "20260102-020202-stored"
 MARKER = b"<!-- served from the temporary copy -->"
 INSTALL = "env -u UV_PROJECT_ENVIRONMENT uv sync --locked"
@@ -56,7 +54,6 @@ def make_copy(dest: Path, *, venv=True, private=False) -> Path:
         make_venv(dest)
     if private:
         shutil.copytree(ROOT / "examples" / "unsafe-rename", dest / "runs" / PRIVATE_RUN)
-        shutil.copytree(BATCHES / PRIVATE_BATCH, dest / "runs" / PRIVATE_BATCH)
         stored = dest / "stored" / STORED_RUN
         shutil.copytree(ROOT / "examples" / "unsafe-rename", stored)
         with contextlib.closing(store.connect(dest / "data" / "memory.sqlite")) as conn:
@@ -208,15 +205,9 @@ def run_ids(port: int) -> list:
     return sorted(r["run_id"] for r in get_json(port, "/api/runs")["runs"])
 
 
-def chat(port: int) -> dict:
-    status, body = request(port, "/api/chat", {"question": "What happened in unsafe-rename?"})
-    assert status == 200, body
-    return json.loads(body)
+# ---------- plain `migproto ui`, without the launcher ----------
 
-
-# ---------- the unsafe default, without the launcher ----------
-
-def test_control_plain_ui_shows_private_data_and_calls_the_model(tmp_path):
+def test_control_plain_ui_shows_private_data(tmp_path):
     copy = make_copy(tmp_path / "copy", private=True)
     before = tree(copy / "data")
     port = free_port()
@@ -225,10 +216,6 @@ def test_control_plain_ui_shows_private_data_and_calls_the_model(tmp_path):
         with running(argv, copy, environment(tmp_path, endpoint), port):
             assert MARKER in request(port, "/")[1]
             assert {PRIVATE_RUN, STORED_RUN} < set(run_ids(port))
-            batches = get_json(port, "/api/batches")["batches"]
-            assert PRIVATE_BATCH in [b["batch_id"] for b in batches]
-            assert chat(port)["model"] == "fake-model"
-        assert "/v1/chat/completions" in seen
     assert tree(copy / "data") != before
 
 
@@ -236,7 +223,7 @@ def test_control_plain_ui_shows_private_data_and_calls_the_model(tmp_path):
 
 @pytest.fixture(scope="module")
 def replay(tmp_path_factory):
-    """One launcher over a copy that holds a private run, a private batch and a store."""
+    """One launcher over a copy that holds a private run and a store."""
     tmp = tmp_path_factory.mktemp("replay")
     copy = make_copy(tmp / "copy", private=True)
     # Another checkout on PYTHONPATH must not replace this one's code.
@@ -258,32 +245,15 @@ def test_only_the_committed_fixtures_are_listed(replay):
     assert run_ids(replay["port"]) == sorted(FIXTURES)
 
 
-def test_private_batch_is_not_listed(replay):
-    assert get_json(replay["port"], "/api/batches") == {"batches": []}
-
-
 def test_existing_runs_and_store_are_unchanged(replay):
     run_ids(replay["port"])
-    chat(replay["port"])
     for name, before in replay["before"].items():
         assert before and tree(replay["copy"] / name) == before
 
 
-def test_chat_never_calls_a_configured_model(replay):
-    reply = chat(replay["port"])
-    assert (reply["mode"], reply["model"], reply["endpoint"]) == ("facts", None, None)
+def test_nothing_is_accepted_or_sent(replay):
+    assert request(replay["port"], "/api/review", {"mode": "scripted"})[0] == 501
     assert replay["seen"] == []
-
-
-def test_review_is_denied(replay):
-    port = replay["port"]
-    # Checked first so that a launcher without --read-only fails before it can start a review.
-    assert get_json(port, "/api/runs")["controller_available"] is False
-    status, body = request(port, "/api/review", {"mode": "scripted", "topology": "roles",
-                                                 "scenario": "rename-note"})
-    assert (status, json.loads(body)) == (503, {"error": "controller not available"})
-    assert get_json(port, "/api/jobs") == {"jobs": []}
-    assert tree(replay["copy"] / "runs") == replay["before"]["runs"]
     (temporary,) = (replay["tmp"] / "tmp").iterdir()
     assert list((temporary / "runs").iterdir()) == []
 

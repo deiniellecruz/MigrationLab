@@ -4,8 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from test_dry_run_all_errors import plan
-from test_strict import needs_db
+from dry_run_plans import plan
 
 from migproto.databases.postgresql import db
 from migproto.dry_run import failure_context, preflight
@@ -30,7 +29,7 @@ def test_capture_never_raises_and_never_connects_outside_a_run_database(monkeypa
     assert got["reason"] == "no_unambiguous_public_relation"
 
 
-@needs_db
+@pytest.mark.seed
 def test_dry_run_captures_keys_before_later_statements_and_leaves_the_report_alone(monkeypatch):
     monkeypatch.setattr(preflight, "ALL_ERRORS", True)   # would rename the constraint
     sink = []
@@ -55,7 +54,7 @@ def test_dry_run_captures_keys_before_later_statements_and_leaves_the_report_alo
     assert len(json.dumps(got).encode()) <= failure_context.MAX_BYTES
 
 
-@needs_db
+@pytest.mark.seed
 def test_unavailable_facts_never_hide_the_sql_error(monkeypatch):
     sink = []
     report = preflight.dry_run("rename-note", plan("SELECT zz_missing()"), failure_context_sink=sink)

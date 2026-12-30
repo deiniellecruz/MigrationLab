@@ -97,7 +97,8 @@ class RunLog:
                 listener(record)
             except Exception as exc:  # a progress consumer must never break evidence capture
                 print(f"progress listener failed: {exc}", flush=True)
-        detail = data.get("name") or data.get("stage") or data.get("msg") or ""
+        detail = data.get("name") or data.get("stage") or data.get("msg") or \
+            str(data.get("cmd") or "")[:100]
         status = data.get("status", "")
         print(f"[{record['t']:8.1f}s] {kind:<14} {status:<6} {detail}", flush=True)
         return record

@@ -1,5 +1,6 @@
-"""Stable entry point for executing a migration plan. The CLI, the agent loop, and the
-planned UI and Gym adapter call `execute_plan`; nothing else starts servers or runs plan SQL.
+"""Stable entry point for executing a migration plan. The CLI, the agent loop and the Gym
+adapter call `execute_plan`; the UI reaches it through the agent loop. Every plan that gets a
+runner verdict runs through it. The dry run exposed here is advisory and gives no verdict.
 
     from migproto.core.runlog import RunLog
     from migproto.runner_api import RunContext, execute_plan

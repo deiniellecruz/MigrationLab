@@ -24,7 +24,7 @@ plan as passed.
                   v
   +-------------------------------+   prompts    +------------------------+
   | Controller                    | -----------> | Qwen3.8-27B on vLLM    |
-  | migproto/agents/loop.py       | <----------- | ARC GPU, via SSH tunnel|
+  | migproto/agents/loop.py       | <----------- | Slurm GPU, SSH tunnel  |
   | budget, rounds, topology      |    plans     +------------------------+
   +-------------------------------+
         |  ^                 |  ^
@@ -54,8 +54,8 @@ local machine.
 | Runner | Executes a plan and decides the verdict | [Runner API](../migproto/runner_api.py), [staged execution](../migproto/runner/staged.py) |
 | Second judge | Runs Saleor's own tests on the plan's database, after the review | `migproto/apps/saleor/saleor_tests.py`, `scripts/evaluation/saleor_judge.py` |
 | Run record | Every event, check, plan and failed attempt | `migproto/core/runlog.py` |
-| Evidence and UI | Search and replay of finished runs; the UI can also start reviews | `migproto/memory/`, `migproto/ui/` |
-| Model serving | Starts Qwen on ARC and runs batches of reviews | `scripts/arc/` |
+| Evidence and UI | Read-only pages over finished runs | `migproto/memory/`, `migproto/ui/` |
+| Model serving | Starts Qwen on a Slurm cluster and runs batches of reviews | `scripts/arc/` |
 
 Imports between these packages go one way: `core` ← `definitions` ← `apps` ← `runner` ← `dry_run` ←
 `runner_api.py` ← `agents`. The runner never imports the dry run or the agents, so nothing above it
@@ -168,7 +168,7 @@ writes that fail to reach the other version. See [saleor-judge.md](../research/e
   protection, but it is not a security sandbox.
 - Scripted solutions, expected verdicts and reference patches are never shown to agents.
 - Model keys and run folders stay out of git.
-- NVIDIA Brev is not used. GPU work runs on NC State ARC; see [serving-arc.md](guides/serving-arc.md).
+- NVIDIA Brev is not used. GPU work runs on a Slurm cluster; see [serving-arc.md](guides/serving-arc.md).
 
 ## Known limits
 

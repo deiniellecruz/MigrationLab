@@ -1,7 +1,7 @@
-import json
 
 import pytest
 import requests
+from agent_fakes import Response
 
 from migproto.agents.client.budget import (
     BudgetExceeded,
@@ -9,26 +9,6 @@ from migproto.agents.client.budget import (
     ReviewBudget,
 )
 from migproto.agents.client.llm import LLM, LLMError
-
-
-class Response:
-    def __init__(self, content="{}", status=200, usage=None, reasoning=None):
-        self.status_code = status
-        self.text = content
-        self._body = {
-            "choices": [{"message": {
-                "content": content,
-                "reasoning_content": reasoning,
-            }}],
-            "usage": usage,
-        }
-
-    def json(self):
-        return self._body
-
-    def raise_for_status(self):
-        if self.status_code >= 400:
-            raise requests.HTTPError(str(self.status_code))
 
 
 def test_recount_retry_and_cap_output_to_remaining_tokens(monkeypatch):

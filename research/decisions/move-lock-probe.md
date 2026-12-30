@@ -57,7 +57,7 @@ These tests author independent SQL controls and do not load saved agent plans.
 The real `runner_api.dry_run` prefix checks used a 245-customer starting template and unchanged
 SQL from saved move-columns C attempt 1 and B attempt 2. Each prefix intentionally stops on a
 nonexistent function immediately after the selected copy stage; no complete migration verdict
-is claimed. No inference, ARC job, application server or Saleor second judge was used.
+is claimed. No inference, Slurm job, application server or Saleor second judge was used.
 
 | Saved prefix | Setting off | Setting on |
 |---|---|---|

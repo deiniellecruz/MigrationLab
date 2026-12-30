@@ -4,9 +4,9 @@
 
 ## The problem
 
-Apps change how they store data all the time. Say a shop renames a column from `note` to `customer_note`.
+Apps change how they store data all the time. Say a team renames a column from `name` to `full_name`.
 
-Large apps are not updated all at once. For a few minutes, some servers run the old code and some run the new code, all using the same database. The old code still looks for `note`. If that column is gone, customers see errors, even though the database change itself "succeeded".
+Large apps are not updated all at once. For a few minutes, some servers run the old code and some run the new code, all using the same database. The old code still looks for `name`. If that column is gone, users see errors, even though the database change itself "succeeded".
 
 The safe way is to go in small steps: add the new column, copy the data, update the app, stop the old version, and only then remove the old column. It is easy to get one of those steps wrong.
 
@@ -21,8 +21,8 @@ If an AI model wrote the plan, it sees what failed and can try again. **The mode
 
 ## Where it stands
 
-- It works today with PostgreSQL and two Django apps: Saleor, a real open source shop, and a small example called Tickets.
-- An AI model has handled two easier changes well. It has not yet solved a harder one, merging duplicate customers.
+- It works today with PostgreSQL and two Django apps: Saleor, a large open-source app, and a small example called Tickets.
+- An AI model has handled two easier changes well. It has not yet solved a harder one, merging duplicate users.
 - It is a research project, not a tool for production databases. A pass covers only what was tested.
 
 ## What comes next

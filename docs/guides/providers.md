@@ -61,7 +61,7 @@ Keep these results apart from the vLLM results. The prompt, decoding, sampling a
 - Thinking cannot be controlled. It counts toward the output limit where the provider counts it, so allow room for it.
 - `Retry-After` and rate limits are not handled. Retries are immediate.
 - The dashboard chat always sets a thinking budget, so with another provider it sends nothing and answers from recorded facts. `scripts/evaluation/compare_fixes.py` is refused for the same reason.
-- **Do not use `research/evaluation/gym/eval_policy.py` with this setting.** It builds its own vLLM request and bypasses this client's checks. The ARC batch scripts are also for vLLM only.
+- **Do not use `research/evaluation/gym/eval_policy.py` with this setting.** It builds its own vLLM request and bypasses this client's checks. The cluster batch scripts are also for vLLM only.
 
 ## Tests
 

@@ -9,8 +9,7 @@ import sys
 import time
 from contextlib import closing
 from pathlib import Path
-from urllib.error import HTTPError
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.request import ProxyHandler, build_opener
 
 import pytest
 
@@ -32,7 +31,7 @@ def test_replay_rejects_invalid_options(args):
     assert exc.value.code == 2
 
 
-def test_replay_serves_only_fixtures_with_offline_chat_and_cleans_up(tmp_path):
+def test_replay_serves_only_fixtures_and_cleans_up(tmp_path):
     repo = tmp_path / "checkout"
     shutil.copytree(ROOT / "migproto", repo / "migproto",
                     ignore=shutil.ignore_patterns("__pycache__"))
@@ -82,11 +81,9 @@ runpy.run_module("migproto.cli", run_name="__main__")
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
 
-    def request(path, body=None):
+    def request(path):
         url = f"http://127.0.0.1:{port}{path}"
-        data = None if body is None else json.dumps(body).encode()
-        req = Request(url, data=data, headers={"Content-Type": "application/json"})
-        with OPENER.open(req, timeout=5) as response:
+        with OPENER.open(url, timeout=5) as response:
             return response.read()
 
     log = tmp_path / "replay.log"
@@ -107,15 +104,6 @@ runpy.run_module("migproto.cli", run_name="__main__")
                 "agent-repair-move-columns", "live-ordering-revision", "scripted-staged-success",
                 "scripted-sync-failure", "unsafe-rename",
             }
-            assert runs["controller_available"] is False
-            assert json.loads(request("/api/review/status"))["llm_available"] is False
-            assert json.loads(request("/api/batches")) == {"batches": []}
-            chat = json.loads(request("/api/chat", {"question": "What happened in unsafe-rename?"}))
-            assert (chat["mode"], chat["model"], chat["endpoint"]) == ("facts", None, None)
-            for endpoint in ("/api/review", "/api/jobs/private-run/decision"):
-                with pytest.raises(HTTPError) as exc:
-                    request(endpoint, {})
-                assert exc.value.code == 503
             proc.stdin.write(b"\n")
             proc.stdin.flush()
             assert proc.wait(timeout=10) == 0, log.read_text()

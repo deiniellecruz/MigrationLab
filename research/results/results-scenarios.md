@@ -50,7 +50,7 @@ The legacy data for B3 (orphan `referrer_id` values) is created by the scenario'
 ## Same matrix on the default synthetic seed (Harsha's dataset)
 I also ran everything on the runner's default seed: `migproto baseline --rebuild-seed`, which is `populatedb` plus 200 synthetic customers.
 - **Seed:** 245 users, 191 with a note, one note over 255 characters (the deliberate 2,000-character note), one duplicate last-name row.
-- **Snapshot:** every run started from `seed:61e4e7a7f3caa544`, **the same snapshot ID as Harsha's own runs** in `research/history/team/handoff-01.md`. The rebuilt dataset is identical, so these numbers compare directly.
+- **Snapshot:** every run started from `seed:61e4e7a7f3caa544`, **the same snapshot ID as Harsha's own runs** in [the archived runner handoff](https://github.com/harsha711/MigrationLab/blob/1959374/research/history/team/handoff-01.md). The rebuilt dataset is identical, so these numbers compare directly.
 - **Runs:** 2026-10-17, 19:04 to 19:21.
 
 | Check | Synthetic seed | Olist 10k seed |

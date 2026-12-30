@@ -1,7 +1,7 @@
 [project]
 name = "migproto"
 version = "0.1.0"
-description = "Feasibility prototype: database migration compatibility reviewer (Saleor target)"
+description = "Test staged PostgreSQL migrations across old and new versions of two Django apps, Saleor and Tickets."
 license = "Apache-2.0"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 requires-python = ">=3.12,<3.13"
@@ -27,6 +27,5 @@ packages = ["migproto"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Some tests reuse helpers defined in a test module of another folder.
-pythonpath = ["tests/agents", "tests/agents/client", "tests/agents/prompts", "tests/agents/repair",
-              "tests/runner", "research/evaluation/gym"]
+# Shared agent test helpers, runner test helpers used by other folders, and the Gym sources.
+pythonpath = ["tests/agents", "tests/runner", "research/evaluation/gym"]

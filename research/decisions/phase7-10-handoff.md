@@ -1,4 +1,4 @@
-# Proposed handoff for Claude, phases 7–10
+# Proposed plan for phases 7–10
 
 Start from local checkpoint `8dd0c6a` with Phase 5 results at `16ecdac` and
 its frozen protocol at `c318001`. Read `AGENTS.md` and
@@ -68,7 +68,7 @@ drafts. Compare ordinary full-plan retry with `MIGPROTO_SOLO_SQL_RETRY=1`.
 Hold model, context, budgets and every other setting fixed. Record validity,
 runner execution, both judges, calls, tokens and wall time. Require explicit
 user approval before any GPU work. Verify allocation and launcher policy
-against `docs/guides/serving-arc.md` and current ARC documentation. Request the
+against `docs/guides/serving-arc.md` and current cluster documentation. Request the
 allocation with `sbatch` and launch with `prun` inside it. Never use
 `srun` or Brev. Stop after the
 preregistered pairs and report all outcomes.

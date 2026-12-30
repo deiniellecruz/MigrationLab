@@ -1,6 +1,6 @@
-"""What the staged runner needs from a database. It covers only what the runner already used.
+"""What the staged runner needs from a database. It covers only what the runner uses.
 
-The runner keeps run database creation and cleanup. Locks and schema diffs are not offered.
+The runner keeps run database creation and cleanup. Locks are not offered.
 See docs/guides/adapters.md."""
 
 from typing import Protocol
@@ -15,3 +15,16 @@ class DatabaseAdapter(Protocol):
     def columns(self, dbname: str, table: str) -> list[str]:
         """Column names in table order."""
         ...
+
+    def schema_objects(self, dbname: str, ignore_tables: tuple[str, ...] = ()) -> dict[str, str]:
+        """{"kind name": hash of the definition} for every user object the database can describe,
+        except `ignore_tables` and what belongs to them. Must raise rather than leave out what it
+        could not read, and must not return rows or definitions."""
+        ...
+
+
+def schema_changes(before: dict[str, str], after: dict[str, str]) -> dict[str, list[str]]:
+    """Names of the objects that differ between two `schema_objects` results."""
+    return {"added": sorted(after.keys() - before.keys()),
+            "removed": sorted(before.keys() - after.keys()),
+            "changed": sorted(k for k in before.keys() & after.keys() if before[k] != after[k])}

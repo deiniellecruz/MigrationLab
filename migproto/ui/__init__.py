@@ -1,1 +1,1 @@
-"""Review UI: read-only replay of recorded runs over the evidence store."""
+"""Read-only viewer for the runs in the evidence store."""

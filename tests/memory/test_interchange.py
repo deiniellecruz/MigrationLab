@@ -18,7 +18,7 @@ from migproto.ui import server
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path(__file__).parent / "fixtures"
 V1_RUN = FIXTURES / "v1-synthetic-staged"        # synthetic, v1 checks
-LOOP_RUN = FIXTURES / "owner2-synthetic-loop"    # synthetic, v0 checks, two attempts, v1 claim
+LOOP_RUN = FIXTURES / "synthetic-review"    # synthetic, v0 checks, two attempts, v1 claim
 EXAMPLES = sorted(p.parent for p in (ROOT / "examples").glob("*/events.jsonl"))
 RID = "20260102-030405-staged"
 

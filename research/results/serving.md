@@ -17,7 +17,7 @@ start"); they are not results.
 - Compute: event-provided NVIDIA Brev credits only
 - Draft/speculative models: disabled
 
-Use the no-speculative-decoding H100 recipe in `research/history/bounties.md`, section 5. Re-check all
+Use the no-speculative-decoding H100 recipe from the [historical serving notes](https://github.com/harsha711/MigrationLab/blob/1959374/research/history/bounties.md). Re-check all
 flags against the installed vLLM version before launch; that recipe is planned rather than a
 record of a command already executed.
 

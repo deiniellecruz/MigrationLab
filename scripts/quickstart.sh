@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Model-free quickstart: the existing migproto commands, in order, stopping at the first failure.
-# Needs Linux, Docker with Compose, git, uv and libmagic. See docs/release/v0.1.0/quickstart.md.
+# Needs Linux, Docker with Compose, git, uv, libmagic and a C compiler. See docs/guides/quickstart.md.
 set -euo pipefail
 
 if (($#)); then
@@ -35,11 +35,14 @@ for tool in docker git uv; do
     exit 1
   fi
 done
-if ! docker info >/dev/null 2>&1; then
-  echo "quickstart: Docker is not reachable; start it and run this again" >&2
+if ! error="$(docker info 2>&1 >/dev/null)"; then
+  printf '%s\n' "$error" >&2
+  echo "quickstart: Docker is not reachable (see its message above). Start it, or check that" >&2
+  echo "your user may use it, then run this again" >&2
   exit 1
 fi
-if ! docker compose version >/dev/null 2>&1; then
+if ! error="$(docker compose version 2>&1 >/dev/null)"; then
+  printf '%s\n' "$error" >&2
   echo "quickstart: the Docker Compose plugin is missing" >&2
   exit 1
 fi
@@ -69,7 +72,7 @@ sys.exit(3 if db.exists(SEED_DB) and not baseline.seed_ready() else 0)
   exit 1
 fi
 
-step "Seed the test data and check the old app"
+step "Seed the test data and check the old app (mostly silent for a few minutes)"
 run migproto baseline --skip-pytest
 
 step "Run the prepared plans: the first should FAIL, the revision should PASS"

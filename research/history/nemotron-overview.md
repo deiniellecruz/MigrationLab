@@ -28,7 +28,7 @@ The scenarios, expected outcomes and checks were written in this project. "Match
 
 ## Review UI at the time
 
-The [October demo script](demo-script.md) describes how these screens were presented.
+The [historical October demo script](https://github.com/harsha711/MigrationLab/blob/1959374/research/history/demo-script.md) describes how these screens were presented.
 
 **Migration activities:** recorded outcomes per scenario, model and topology.
 

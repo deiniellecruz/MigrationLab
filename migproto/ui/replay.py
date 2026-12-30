@@ -13,6 +13,6 @@ def serve_replay(port: int) -> None:
             runs = root / "runs"
             runs.mkdir()
             serve(host="127.0.0.1", port=port, db=root / "evidence.sqlite",
-                  runs_root=runs, read_only=True, offline_chat=True)
+                  runs_root=runs)
     except KeyboardInterrupt:
         pass

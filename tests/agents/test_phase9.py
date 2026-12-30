@@ -28,9 +28,11 @@ from migproto.agents.client.budget import ReviewBudget
 from migproto.core import lock
 from migproto.core.runlog import RunLog
 
-from test_config_i import _plan, _runner
-from test_llm import Response
-from test_solo_sql_retry import FIXED, _broken
+from agent_fakes import Response
+from agent_fakes import fake_runner as _runner
+from agent_fakes import rename_plan as _plan
+from sql_retry_helpers import FIXED
+from sql_retry_helpers import broken_plan as _broken
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "arc" / "phase9.py"

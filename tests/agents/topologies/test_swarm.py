@@ -2,92 +2,22 @@
 
 import copy
 import json
-import threading
 
 import pytest
-from test_config_i import _runner  # noqa: E402
-from test_prompt_isolation import FORBIDDEN_PATHS, _scripted_answers, _verdict_labels  # noqa: E402
+from agent_fakes import fake_runner as _runner
+from prompt_helpers import FORBIDDEN_PATHS
+from prompt_helpers import scripted_answers as _scripted_answers
+from prompt_helpers import verdict_labels as _verdict_labels
+from swarm_fakes import REQUEST, SwarmLLM, add, report
+from swarm_fakes import swarm_plan as plan
 
 from migproto import runner_api
 from migproto.agents import loop
-from migproto.agents.client.budget import ReviewBudget
 from migproto.agents.prompts import roles
 from migproto.agents.topologies import swarm
 from migproto.core.runlog import RunLog
 from migproto.definitions import scenarios
 from migproto.runner import staged
-
-REQUEST = {"change": {"description": "rename note"}, "agent_topology": "swarm"}
-
-
-def plan(sql="ALTER TABLE account_user ADD COLUMN customer_note text", **top):
-    return {"plan_id": "p", "stages": [
-        {"id": "e", "kind": "sql", "phase": "expand", "sql": [sql]},
-        {"id": "d", "kind": "deploy_new"}, {"id": "r", "kind": "retire_old"}], **top}
-
-
-def report(error=None, synced=False):
-    after = {"note": "x", "customer_note": "x" if synced else None}
-    return {"stages": [], "first_error": error and {"stage": "e", "error": error}, "probes": [
-        {"point": "before d", "writes": [{"write": "UPDATE ...", "after": after,
-                                          "before": {"note": "a", "customer_note": None}}]}]}
-
-
-class SwarmLLM:
-    model, base_url, temperature, top_p = "m", "http://test/v1", 1.0, 0.95
-    reasoning_enabled = force_nonempty_content = True
-
-    def __init__(self, sql_for, choice=1, **budget):
-        self.sql_for, self.choice = sql_for, choice
-        self.budget = ReviewBudget(**{"max_revisions": 2, "max_model_calls": 60,
-                                      "max_total_tokens": 10**6, **budget})
-        self.prompts, self.lock = {}, threading.Lock()
-
-    def __copy__(self):    # planner clones share prompts, budget and lock, like the real client
-        new = object.__new__(SwarmLLM)
-        new.__dict__.update(self.__dict__)
-        return new
-
-    def serving_metadata(self):
-        return {}
-
-    def chat_json(self, system, user, transcript, validator=None, response_schema=None,
-                  history=None):
-        name = self.trace_name
-        self.budget.begin_call()
-        self.budget.finish_call({"total_tokens": 10}, 0.0, valid=True)
-        with self.lock:
-            self.prompts[name] = user
-        if name.startswith("planner"):
-            _, rnd, n = name.split("-")[:3]
-            return validator(copy.deepcopy(plan(self.sql_for(int(rnd), int(n)))))
-        if name.startswith("selector"):
-            return validator({"reason": "r", "choice": self.choice})
-        return {"findings": []}
-
-
-@pytest.fixture
-def setup(monkeypatch, tmp_path):
-    monkeypatch.setattr(roles, "gather_hits", lambda *a, **k: [])
-    monkeypatch.setattr(loop, "SWARM_SIZE", 4)
-
-    def go(llm, failures, dry=lambda p: report()):
-        runs, fake = _runner(failures)
-        executed = []
-        monkeypatch.setattr(staged, "run", lambda log, p, tests, **k: executed.append(
-            (p["stages"][0]["sql"][0], tests)) or fake(log, p, tests, **k))
-        dried = []
-        monkeypatch.setattr(runner_api, "dry_run",
-                            lambda sid, p: dried.append(p["stages"][0]["sql"][0]) or dry(p))
-        log = RunLog("test", root=tmp_path)
-        result = loop.run_review(log, "llm", llm=llm, request=REQUEST)
-        events = [json.loads(line) for line in (log.dir / "events.jsonl").open()]
-        return result, executed, dried, events
-    return go
-
-
-def add(col):
-    return f"ALTER TABLE account_user ADD COLUMN {col} text"
 
 
 def test_identical_plans_merge_and_one_plan_is_executed_per_round(setup):

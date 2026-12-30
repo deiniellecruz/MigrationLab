@@ -8,7 +8,7 @@ import pytest
 import eval_policy
 from migproto.runner import staged
 from migration_review import env, scoring, tasks
-from test_verify import FakeRunner
+from gym_fakes import FakeRunner
 
 LLM_ENV = ("MIGPROTO_LLM_BASE_URL", "MIGPROTO_LLM_MODEL", "MIGPROTO_LLM_API_KEY",
            "MIGPROTO_LLM_THINKING_BUDGET", "MIGPROTO_LLM_REASONING",

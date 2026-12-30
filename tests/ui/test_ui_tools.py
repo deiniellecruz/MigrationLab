@@ -1,7 +1,6 @@
 """Pre-runner agent tools (schema profile, dry run, planner fix) surfaced read-only by the UI."""
 
 import json
-import shutil
 import threading
 import urllib.request
 from pathlib import Path
@@ -9,7 +8,6 @@ from pathlib import Path
 from migproto.memory import store
 from migproto.ui import server, tools
 
-BATCH_FIXTURES = Path(__file__).resolve().parents[1] / "memory" / "fixtures" / "batches"
 STATIC = Path(server.__file__).parent / "static"
 
 PROFILE = {"table": "account_user", "rows": 245, "columns": [
@@ -74,9 +72,6 @@ def test_run_tools_reads_profile_dry_runs_and_fix(tmp_path):
     assert any(l.startswith("-ALTER") and "varchar(10)" in l for l in a1["fix"]["diff"])
     assert any(l.startswith("+ALTER") and l.endswith("text") for l in a1["fix"]["diff"])
     assert a2["fix"] is None and a2["fix_invalid"]["error"].startswith("stage 3")
-    assert [e["name"] for e in out["tool_events"]] == ["schema_profile", "preflight", "preflight"]
-    assert tools.summary(tmp_path / "r") == {"dry_runs": 2, "errors_found": 1, "fixes": 1,
-                                             "fixes_invalid": 1}
     # Nothing in the tool output carries a verdict.
     def keys(x):
         return (set(x) | {k for v in x.values() for k in keys(v)} if isinstance(x, dict)
@@ -93,8 +88,7 @@ def test_run_with_none_of_the_files(tmp_path):
     run = tmp_path / "old"
     run.mkdir()
     (run / "events.jsonl").write_text(json.dumps({"kind": "check", "name": "x"}) + "\n")
-    assert tools.run_tools(run) == {"schema_profile": None, "attempts": [], "tool_events": []}
-    assert tools.summary(run) is None
+    assert tools.run_tools(run) == {"schema_profile": None, "attempts": []}
     assert tools.run_tools(tmp_path / "missing")["attempts"] == []
 
 
@@ -110,17 +104,9 @@ def _get_json(url):
         return json.loads(r.read())
 
 
-def test_tools_endpoint_and_batch_dry_run_column(tmp_path):
+def test_tools_endpoint(tmp_path):
     runs = tmp_path / "runs"
-    shutil.copytree(BATCH_FIXTURES, runs)
-    batch = "brev-batch-20260101-100000"
-    k_id = None
-    for line in (runs / batch / "runs.jsonl").read_text().splitlines():
-        try:
-            k_id = json.loads(line)["run_id"]
-            break
-        except (ValueError, KeyError):
-            continue  # the fixture holds a deliberately truncated row
+    k_id = "20260101-100000-agent-loop-llm"
     _k_run(runs / k_id)
     httpd, base = _serve(runs)
     try:
@@ -128,10 +114,6 @@ def test_tools_endpoint_and_batch_dry_run_column(tmp_path):
         assert out["schema_profile"]["table"] == "account_user" and len(out["attempts"]) == 2
         none = _get_json(base + "/api/runs/does-not-exist/tools")
         assert none["attempts"] == [] and none["schema_profile"] is None
-        detail = _get_json(base + f"/api/batch?id={batch}")
-        by_id = {r.get("run_id"): r for r in detail["runs"]}
-        assert by_id[k_id]["dry_run"]["errors_found"] == 1 and by_id[k_id]["dry_run"]["fixes"] == 1
-        assert all(r["dry_run"] is None for rid, r in by_id.items() if rid != k_id)
         for bad in ("..%2Fexamples", "a%2Fb"):
             try:
                 urllib.request.urlopen(base + f"/api/runs/{bad}/tools")
@@ -145,8 +127,7 @@ def test_tools_endpoint_and_batch_dry_run_column(tmp_path):
 def test_assets_label_dry_run_as_not_a_verdict():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     assert "DRY RUN · NOT A VERDICT" in js and "STARTING DATABASE" in js
-    assert "Plan fixed after dry run" in js and "dry-run errors found / fixes" in js
-    assert 'event.kind === "tool"' in js
+    assert "Plan fixed after dry run" in js
     # Probe rows are never styled with the pass/fail classes used for runner checks.
     probe = js[js.index("function probeTable"):js.index("function dryRunPanel")]
     assert "verdictBadge" not in probe and "PASS" not in probe and "FAIL" not in probe

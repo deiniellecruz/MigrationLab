@@ -2,9 +2,19 @@
 .env
 .env.*
 !.env.example
+.envrc
 *.pem
 *.key
+*.p12
+*.pfx
+.netrc
+.pgpass
+id_rsa
+id_ed25519
+credentials.json
+service-account*.json
 secrets/
+.claude/
 
 # Virtual environments
 .venv/
@@ -28,6 +38,20 @@ pgdata/
 *.db
 *.dump
 
+# Transient SQLite files
+*.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite3-journal
+*.sqlite3-shm
+*.sqlite3-wal
+*.db-journal
+*.db-shm
+*.db-wal
+
+# Local evidence store and private data
+/data/
+
 # Raw execution runs (sanitized fixtures live in examples/)
 runs/
 
@@ -39,5 +63,19 @@ runs/
 migproto.lock
 research/snapshots/demo/runs/
 
-# Local issue tracker (docs/agents/issue-tracker.md); not published
+# Python build output
+/build/
+/dist/
+*.egg-info/
+
+# Private drafts and notes for local coding agents; not published
+/docs/agents/
 .scratch/
+
+# Local agent, editor and service tools
+/.agents/
+/.aws/
+/.codex/
+/.agent-logs/
+/.superpowers/
+/.github/modernize/

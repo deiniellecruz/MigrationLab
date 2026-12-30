@@ -8,20 +8,14 @@ import pytest
 from migproto.databases.postgresql import db
 from migproto.runner import strict
 
-PAGE = Path(__file__).resolve().parents[2] / "research" / "scenarios" / "cases" / "rename-note.md"
-needs_db = pytest.mark.seed
+from rename_sql import ADD, COPY, STALE_COPY
 
-ADD = "ALTER TABLE account_user ADD COLUMN customer_note text"
+PAGE = Path(__file__).resolve().parents[2] / "research" / "scenarios" / "cases" / "rename-note.md"
+
 SYNC = ("CREATE FUNCTION s() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
         "IF NEW.note IS DISTINCT FROM OLD.note THEN NEW.customer_note := NEW.note; END IF; "
         "RETURN NEW; END; $$",
         "CREATE TRIGGER s BEFORE UPDATE ON account_user FOR EACH ROW EXECUTE FUNCTION s()")
-COPY = "UPDATE account_user SET customer_note = note WHERE customer_note IS DISTINCT FROM note"
-# Reads every note first and writes it back later, so it can put an old note over a newer one.
-STALE_COPY = ("DO $$ DECLARE r record; BEGIN FOR r IN SELECT array_agg(id ORDER BY id) ids, "
-              "array_agg(note ORDER BY id) notes FROM account_user LOOP "
-              "FOR i IN 1..array_length(r.ids, 1) LOOP UPDATE account_user "
-              "SET customer_note = r.notes[i] WHERE id = r.ids[i]; END LOOP; END LOOP; END $$")
 
 
 def _page_value(text):
@@ -63,12 +57,12 @@ def _race(run_db, *copy):
     return race.waited, rows.get(ids[0]), ids[1] in rows
 
 
-@needs_db
+@pytest.mark.seed
 def test_an_edit_during_a_good_copy_survives(run_db):
     assert _race(run_db, COPY) == (2, "G", False)
 
 
-@needs_db
+@pytest.mark.seed
 def test_a_copy_that_puts_back_an_old_note_is_exposed(run_db):
     waited, note, exists = _race(run_db, STALE_COPY)
     assert (waited, note, exists) == (2, "A", False)
@@ -78,7 +72,7 @@ REFUSE = ("CREATE FUNCTION no() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
           "RAISE EXCEPTION 'no edits'; END; $$")
 
 
-@needs_db
+@pytest.mark.seed
 @pytest.mark.parametrize("broken, word", [
     (["ALTER TABLE account_user RENAME COLUMN note TO customer_note"], "does not exist"),
     ([REFUSE, "CREATE TRIGGER no BEFORE UPDATE ON account_user FOR EACH ROW "
@@ -98,7 +92,7 @@ def test_an_edit_the_plan_makes_impossible_is_reported_not_raised(run_db, broken
 GOOD_END = [ADD, COPY, "ALTER TABLE account_user DROP COLUMN note"]
 
 
-@needs_db
+@pytest.mark.seed
 @pytest.mark.parametrize("extra, word", [
     ([], None),
     (["CREATE TABLE note_backup AS SELECT 1 AS x"], "note_backup"),
@@ -117,14 +111,14 @@ def test_only_the_rename_may_be_left_behind(run_db, extra, word):
     assert (found == []) if word is None else any(word in f for f in found), found
 
 
-@needs_db
+@pytest.mark.seed
 def test_doing_nothing_is_not_the_requested_change(run_db):
     before = strict.catalog(run_db)
     found = strict.schema_differences(before, before, "account_user", ("note", "customer_note"))
     assert any("customer_note" in f for f in found) and any("note" in f for f in found)
 
 
-@needs_db
+@pytest.mark.seed
 def test_changes_to_other_columns_are_found_except_for_customers_an_app_touched(run_db):
     skip = ("note", "customer_note")
     before = strict.other_values(run_db, "account_user", skip)

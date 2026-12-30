@@ -1,4 +1,4 @@
-# Qwen3.8-27B pilots on ARC (2026-12-24 to 2026-12-25)
+# Qwen3.8-27B pilots on a Slurm cluster (2026-12-24 to 2026-12-25)
 
 Three small development pilots, 20 reviews in total. The design and rules were written before
 each pilot's results, in `research/decisions/swarm.md`. Older result files are unchanged.

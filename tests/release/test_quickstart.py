@@ -11,7 +11,6 @@ from migproto import cli
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "quickstart.sh"
-PROPOSED = ROOT / "docs" / "release" / "v0.1.0" / "proposed"
 BASH = shutil.which("bash")
 
 # Logs one line per call plus its environment, then fails if the call matches fail-on.
@@ -22,7 +21,7 @@ line="${0##*/} $*"
 line="${line//$'\n'/ }"
 printf '%%s\n' "$line" >> "$here/calls"
 { for n in $(compgen -e); do printf '%%s=%%s\n' "$n" "${!n}"; done; printf 'CWD=%%s\n' "$PWD"; } >> "$here/env"
-if [[ -f "$here/fail-on" ]] && [[ "$line" == *"$(<"$here/fail-on")"* ]]; then exit 7; fi
+if [[ -f "$here/fail-on" ]] && [[ "$line" == *"$(<"$here/fail-on")"* ]]; then echo "reason from the tool" >&2; exit 7; fi
 """ % BASH
 
 RUN = "uv run --no-sync --no-env-file "
@@ -96,6 +95,7 @@ def test_a_different_seed_is_never_replaced(box):
 def test_unavailable_docker_stops_before_any_install(box, fail_on):
     p = box.run(fail_on=fail_on)
     assert p.returncode == 1 and "Docker" in p.stderr
+    assert "reason from the tool" in p.stderr   # such as a permission error, not only "start it"
     assert box.calls("uv") == []
 
 
@@ -139,14 +139,3 @@ def test_the_commands_exist_in_the_real_cli(monkeypatch):
         assert cli.main(command.split("migproto ")[1].split()) == 0
     assert [a.cmd for a in seen] == ["setup", "baseline", "agent-loop"]
     assert seen[1].skip_pytest and not seen[1].rebuild_seed and seen[2].proposals == "scripted"
-
-
-def test_the_sql_smoke_parses():
-    """Syntax only. The smoke has to run in Postgres to show anything about behavior."""
-    from pglast import parse_plpgsql, parse_sql
-
-    text = (PROPOSED / "quickstart.sql").read_text()
-    sql = "\n".join(line for line in text.splitlines() if not line.startswith("\\"))
-    assert parse_sql(sql)
-    assert parse_plpgsql(sql)
-    assert "\\set ON_ERROR_STOP on" in text

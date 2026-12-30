@@ -18,13 +18,6 @@ Start with the [adaptive review decision and tracker](adaptive-migration-review.
 | 4A, 4B | [Missing customer events](customer-event-probe.md), [lock ordering](move-lock-probe.md) |
 | 5 | [Paired pilot of `solo`](phase5-solo-pilot.md) |
 | 6 | [Repair one SQL statement](phase6-solo-sql-retry.md) |
-| 7 | [Reproduce the remaining dry-run faults](phase7-fault-controls.md), and the [handoff for phases 7 to 10](phase7-10-handoff.md) |
+| 7 | [Reproduce the remaining dry-run faults](phase7-fault-controls.md), and the [plan for phases 7 to 10](phase7-10-handoff.md) |
 | 8 | [What the first dry-run error depended on](phase8-dry-run-diagnosis.md) |
 | 9 | [One-statement retry against full-plan retry](phase9-fixed-draft-pairs.md). Not run |
-
-## Publishing the project
-
-| Record | About |
-|---|---|
-| [open-source-implementation](../../docs/release/open-source-implementation.md) | The plan |
-| [publication](../../docs/release/publication.md) | Open decisions. On hold |

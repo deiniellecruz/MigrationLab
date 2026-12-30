@@ -1,16 +1,17 @@
-"""Scoped prior evidence for the agent controller (team README: Owner 3 -> Owner 2).
+"""Scoped prior evidence intended for agent planning.
 
-The controller calls `prior_evidence(change, model=...)` before planning and passes the result to the
-planner as context. The store only reports what earlier runs observed; the controller
-decides what happens next and the runner decides pass/fail.
+The review controller does not use this today: nothing in `migproto/agents` imports it, so
+`prior_evidence` results reach no prompt. It reports only what earlier runs observed. A
+caller would decide what happens next; the runner decides pass/fail.
 
 Selection rules are hard-coded here on purpose (AGENTS.md: never expose examples/ outcomes,
 scripted solutions or answer labels to evaluated agents). There are no flags to relax them:
-- only finished local runs under runs/ are ingested and considered; examples/ never is
+- only local runs are considered, never fixtures from examples/. Each call ingests the
+  finished runs under `runs_root` (default runs/); local runs already in `db` count too
 - only runs whose provenance is `agent:<model>`, so scripted / manual plans (plan_v2) never
   reach a prompt
 - only runs of the calling run's own model (provenance exactly `agent:<model>`), so a local
-  stand-in model's runs never reach a Nemotron prompt and vice versa
+  stand-in model's runs are never returned for another model and vice versa
 - only runs whose recorded review request names the same table, old column and new column;
   a run without a request has unknown scope and is excluded, never assumed to match
 - with `scenario`, only runs whose request names that scenario id; a request without a

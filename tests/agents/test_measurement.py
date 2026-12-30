@@ -13,8 +13,9 @@ from migproto.agents.client.budget import ReviewBudget
 from migproto.agents.client.llm import LLM
 from migproto.core.runlog import RunLog
 
-from test_config_i import FakeLLM, _plan, _runner  # noqa: E402
-from test_llm import Response  # noqa: E402
+from agent_fakes import FakeLLM, Response
+from agent_fakes import fake_runner as _runner
+from agent_fakes import rename_plan as _plan
 
 
 def test_usage_details_and_stop_reason_are_recorded(monkeypatch):

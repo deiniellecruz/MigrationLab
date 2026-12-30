@@ -150,7 +150,7 @@ runner (`scripts/evaluation/replay_candidates.py`).
 
 ## Trial on the rename case with the strict checks (2026-12-25)
 
-A trial, not the comparison above. Qwen3.8-27B-FP8 on one RTX 6000 (ARC), `rename-note` only,
+A trial, not the comparison above. Qwen3.8-27B-FP8 on one RTX 6000 (Slurm cluster), `rename-note` only,
 `MIGPROTO_STRICT=1` with 100,000 synthetic customers, thinking limit 8,192, 5 reviews each.
 
 | | Both judges passed | Passed on the first executed plan | Minutes (median) | Tokens (mean) |
@@ -362,7 +362,7 @@ check. Record when a setting had no opportunity to change a prompt.
 
 ### Phase 2.5 pilot results (2026-12-26)
 
-Batch `arc-batch-20261226-142710` ran on ARC job `367280` after prerequisite
+Batch `arc-batch-20261226-142710` ran as Slurm job `367280` after prerequisite
 `367277`, with source recorded as `1085697bb89fdf0365883b4390c4ecc2690d463a`.
 All six reviews used Qwen3.8-27B-FP8 revision `c3a462cc3d38cf351f3b26cbd763469eeb74ef81`
 on the same RTX PRO 6000 and vLLM 0.27.1 server. The recorded opening messages

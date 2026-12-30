@@ -1,4 +1,4 @@
-"""migproto: feasibility prototype for a database migration compatibility reviewer."""
+"""MigrationLab: staged compatibility review for database migrations."""
 
 import argparse
 import sys
@@ -112,8 +112,7 @@ def cmd_all(args) -> int:
 
 def cmd_ui(args) -> int:
     from .ui import server
-    server.serve(host=args.host, port=args.port, db=args.db, runs_root=args.runs,
-                 read_only=args.read_only)
+    server.serve(host=args.host, port=args.port, db=args.db, runs_root=args.runs)
     return 0
 
 
@@ -153,7 +152,7 @@ def main(argv=None) -> int:
     s.add_argument("--scenario", default="rename-note",
                    help="schema change under review (see migproto/definitions/scenarios.py)")
     s.add_argument("--strict", action="store_true",
-                   help="also run the strict checks of research/scenarios/cases/rename-note.md")
+                   help="run the selected scenario's strict checks when supported")
     s.add_argument("--seed", type=int, default=0,
                    help="with --strict: varies the synthetic notes and requests")
     s.add_argument("--rows", type=int,
@@ -162,7 +161,7 @@ def main(argv=None) -> int:
     s.add_argument("--keep-db", action="store_true",
                    help="keep the migproto_run_* database after the run, for inspection "
                         "(drop it by hand afterwards)")
-    a = sub.add_parser("agent-loop", help="investigator -> planner -> tester with one revision")
+    a = sub.add_parser("agent-loop", help="review a migration plan with revisions within the review budget")
     a.add_argument("--proposals", choices=["scripted", "llm"], default="scripted")
     a.add_argument("--request", help="path to a migproto.contracts/v1 review request JSON")
     a.add_argument("--topology", choices=["roles", "single", "parallel", "swarm", "solo"],
@@ -172,16 +171,14 @@ def main(argv=None) -> int:
     al = sub.add_parser("all", help="setup, baseline, unsafe, scripted agent loop")
     al.add_argument("--rebuild-seed", action="store_true")
     al.add_argument("--skip-pytest", action="store_true")
-    u = sub.add_parser("ui", help="read-only Replay Recorded Run screen over examples/ and runs/")
+    u = sub.add_parser("ui", help="show recorded runs from examples/ and runs/ (read-only)")
     u.add_argument("--host", default="127.0.0.1",
-                   help="bind address (0.0.0.0 only for hosting, together with --read-only)")
+                   help="bind address (default 127.0.0.1, for local use)")
     u.add_argument("--port", type=int, default=8765)
-    u.add_argument("--read-only", action="store_true",
-                   help="replay only: starting reviews and recording decisions are disabled")
     u.add_argument("--db", default=None, help="evidence store path (default data/memory.sqlite)")
     u.add_argument("--runs", default=None, help="run directories to ingest (default runs/)")
     r = sub.add_parser("replay", allow_abbrev=False,
-                       help="serve only recorded examples on loopback with facts-only chat")
+                       help="show only the committed examples, on loopback, from a temporary store")
     r.add_argument("--port", type=_replay_port, action="append",
                    help="loopback port from 1 to 65535 (default 8765)")
     args = p.parse_args(argv)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs ON an NC State ARC GPU node, inside a Slurm allocation (never on the login node).
+# Runs ON a cluster GPU node, inside a Slurm allocation (never on the login node).
 #
 # Serves Qwen3.8-27B-FP8 (27.8B parameters, within the 33B limit) with vLLM on 127.0.0.1 only.
 # Reach it from the runner machine through an SSH tunnel; see docs/guides/serving-arc.md.
@@ -56,7 +56,7 @@ VERSION=$(python -c "import importlib.metadata as m; print(m.version('vllm'))")
   echo "MIGPROTO_SERVING_BACKEND=vllm"
   echo "MIGPROTO_SERVING_VERSION=$VERSION"
   echo "MIGPROTO_SERVING_FLAGS=${FLAGS[*]}"
-  echo "MIGPROTO_SERVING_HARDWARE=$GPU (NC State ARC)"
+  echo "MIGPROTO_SERVING_HARDWARE=$GPU (Slurm cluster)"
   echo "MIGPROTO_SERVING_DRIVER=$DRIVER"
   echo "MIGPROTO_PREFIX_CACHING=true"
   echo "MIGPROTO_REASONING_PARSER=qwen3"

@@ -1,6 +1,6 @@
 {
   "fixture": "agent-repair-move-columns",
-  "kind": "live agent review (solo, Qwen3.8-27B-FP8 on NC State ARC)",
+  "kind": "live agent review (solo, Qwen3.8-27B-FP8 on a Slurm cluster)",
   "contract_version": "migproto.contracts/v1",
   "source_run_id": "20261227-003839-agent-loop-llm",
   "verdict": "PASS",
@@ -33,7 +33,8 @@
   "sanitization": [
     "absolute repo path -> <repo>, home path -> <home>",
     "model transcripts reduced to role/latency/usage/error (prompts and responses dropped)",
-    "server, migration and pytest logs not copied"
+    "server, migration and pytest logs not copied",
+    "cluster institution omitted"
   ],
   "note": "Attempt 1 failed and attempt 2 passed. Saleor's own tests judged the final plan separately: docs/decisions/phase5-solo-pilot.md, launch 1."
 }

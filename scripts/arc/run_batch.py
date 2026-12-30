@@ -1,7 +1,7 @@
-"""Run a batch of reviews against vLLM on an NC State ARC node, from the runner machine.
+"""Run a batch of reviews against vLLM on a Slurm cluster node, from the runner machine.
 
 Usage (while scripts/arc/serve_qwen.sh runs inside your Slurm allocation on NODE):
-  uv run python scripts/arc/run_batch.py --node c59 --login arc-off-network \\
+  uv run python scripts/arc/run_batch.py --node "$NODE" --login "$LOGIN_ALIAS" \\
       --serving-dir <dir with serving.env and endpoint.key> --until 14:30 \\
       --topologies single,swarm --scenarios rename-note --runs 1 --workers 2
 
@@ -90,7 +90,7 @@ def parse(argv=None):
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--node", required=True)
-    p.add_argument("--login", required=True, help="ssh host alias of the ARC login node")
+    p.add_argument("--login", required=True, help="ssh host alias of the cluster login node")
     p.add_argument("--serving-dir", required=True, type=Path)
     p.add_argument("--until", required=True, help="HH:MM (next occurrence); last start time")
     p.add_argument("--port", type=int, default=18000)

@@ -1,256 +1,239 @@
 # Shared Contracts
 
-Contract owner and coordinator: **Harsha** (Owner 1). Other owners propose changes in their handoff notes (see `research/history/team/README.md`). Nobody changes a contract shape unilaterally.
+What run records hold today, and how to read older ones. Where this page and the code disagree, the code is right: fix the page in the same change.
+
+| Topic | Source |
+|---|---|
+| Events, checks, summary | [`core/runlog.py`](../../migproto/core/runlog.py) |
+| Running a plan | [`runner_api.py`](../../migproto/runner_api.py), [`runner/staged.py`](../../migproto/runner/staged.py) |
+| Reviews, attempts, claims | [`agents/loop.py`](../../migproto/agents/loop.py), entered through [`agents/controller.py`](../../migproto/agents/controller.py) |
+| Reading records, v0 derivation | [`memory/adapter.py`](../../migproto/memory/adapter.py) |
+| One run as one file | [replay guide](../guides/replay.md), [schema](replay-v1.schema.json), [`memory/interchange.py`](../../migproto/memory/interchange.py) |
+
+The checks and scenarios behind every verdict were written in this project. They are not an application's own regression tests, and a pass covers only the conditions tested.
 
 ## Versions
 
 | Version | Status | Meaning |
 |---|---|---|
-| `migproto.events/v0` | **exists** | What the runner writes today (`events.jsonl`, `summary.json`, plan and tester JSON). There is no version field in the files. Treat any file without `contract_version` as v0. |
-| `migproto.contracts/v1` | **proposed** | v0 plus explicit scope fields, outcome types and stable IDs listed below. Additive only: v1 must not remove or rename v0 keys, so existing runs and `examples/` stay readable. |
+| `migproto.events/v0` | historical, still readable | Older `events.jsonl` and `summary.json`. A record with no `contract_version` is v0 |
+| `migproto.contracts/v1` | written today | v0 keys plus `contract_version`, scope fields, outcomes and IDs. v1 adds keys and does not remove or rename v0 keys |
+| `migproto.replay/v1` | written on export | One finished run, v0 or v1, as one JSON document |
 
-Every v1 record carries `"contract_version": "migproto.contracts/v1"`.
+Not every file in a run directory is versioned: plans and most agent files carry no `contract_version`. In any version, an absent or null scope field means **unknown**.
 
 ## Stable IDs
 
-| ID | Format | Status | Source |
-|---|---|---|---|
-| `run_id` | run directory name, `YYYYMMDD-HHMMSS-<command>`, e.g. `20261017-123652-agent-loop-llm` | exists (directory only, not inside records) | `migproto/core/runlog.py` |
-| `attempt_id` | `<run_id>/a<N>`. `N` is the loop attempt (1-based). The standalone `staged` command is `a1` | proposed | `migproto/agents/loop.py`, `migproto/runner/staged.py` |
-| `plan_id` | plan's own id, prefixed by the loop with `a<N>-` (e.g. `a1-rename-note-001`) | exists | `migproto/agents/loop.py::_tag` |
-| `stage_id` | plan stage `id` | exists | plan JSON |
-| `observation_id` | `<attempt_id>/<check name>#<seq>`, `seq` = 0-based line index in `events.jsonl` | proposed | runner |
-| `step` | 0-based index in a check's `steps` array | exists (positional) | `migproto/runner/checks.py::run_case` |
-| `claim_id` | `<attempt_id>/<role>/<k>` | proposed | agents |
-| `app_version` | `old`, `new-staged`, `new-unsafe` plus pinned commit and patch set, see below | partial | `migproto/core/config.py::WORKTREES`, `setup` run `worktree` events |
+| ID | Format | Notes |
+|---|---|---|
+| `run_id` | run directory name, `YYYYMMDD-HHMMSS-<command>`, with `-2`, `-3`, … on a collision | on every v1 event and in the summary |
+| `attempt_id` | `<run_id>/a<N>`, `N` from 1 | on every v1 event. Events written before the first `attempt` event also say `a1` |
+| `plan_id` | the plan's own id. The review loop rewrites it to `a<N>-<name>` (name lowercased, sanitized, at most 24 characters) | not on every check. The reader takes it from the `attempt` event |
+| `step_id` | the plan stage `id`, or a runner phase: `validate`, `S0` (before migration), `post_contract`, `strict`. May be null | the reader and store call it `stage_id` |
+| `observation_id` | `<attempt_id>/<check name>#<seq>`, `seq` = 0-based line number in `events.jsonl` | v1 checks only. v0 IDs are derived by the reader |
+| step number | 0-based position in a check's `steps` array | not the same thing as `step_id` |
+| `claim_id` | `<run_id>/a<N>/<role>/<name or index>` | see [section 5](#5-agent-claim) |
 
-`app_version` note: `git am` re-creates the experimental commits, so their hashes differ between machines. Identify new versions by worktree name plus the SHA-256 of the files in `research/scenarios/patches/<version>/`. The old version is `old@0c0e2697cc72aa999f7786ae8aeda7665bd4285f`. Inside check steps, `"app": "old"` means the old version and `"app": "new"` means `new-staged` (for `staged`/`agent-loop`) or `new-unsafe` (for `unsafe`).
+**Application version.** A check's `app_version` says what it was about: `old`, `new`, `both`, `database`, or null. It is not a build name. The build is identified by the `scenario` and `start_state` events:
+
+- Saleor records the worktree name, its HEAD (`commit`), the pinned commit and `patch_sha256`. `git am` recreates patched commits, so their hashes differ between machines: compare the patch hash.
+- Tickets records the version name and `source_sha256`. Its `app_commit` values are null.
 
 ## v0 derivation rules (official, deterministic)
 
-Until v1 fields exist, consumers may derive scope from v0 logs **only** with these rules, and must mark such values `"scope_source": "derived_v0"`. Anything not covered here is unknown (`null`). Never guess.
+Readers may derive scope from v0 logs **only** with these rules, and must mark the result `"scope_source": "derived_v0"`. Anything not covered is unknown (`null`). Never guess.
 
 1. `run_id` = name of the directory containing `events.jsonl`.
-2. `attempt` = the most recent preceding `{"kind": "attempt"}` event in the same file. Files without attempt events (`unsafe`, `staged`, `baseline`) have exactly one attempt, `a1`.
-3. `stage_id` for a check = the most recent preceding `{"kind": "stage"}` event in the same attempt. Checks before the first stage event belong to pseudo-stage `S0` (pre-migration baseline).
-4. Schema state after a SQL stage = the `{"kind": "schema"}` event emitted right after it. No schema event is written for `S0`, `deploy_new` or `retire_old`. Schema state there is unknown, not "unchanged".
-5. App version for a step = the step's `app` field mapped as described above. Checks without steps (`*.preservation.*`, `*.columns_agree`, `retirement_gate`, `stage.*`) are database-level and have no app version.
+2. `attempt` = the most recent preceding `{"kind": "attempt"}` event in the same file. Files without attempt events (`unsafe`, `staged`, `baseline`) have exactly one attempt, `a1`. In a file that has attempt events, lines before the first one have an unknown attempt.
+3. `stage_id` for a check = the most recent preceding `{"kind": "stage"}` event in the same attempt. Checks before the first stage event belong to pseudo-stage `S0`. Where the attempt is unknown, the stage is unknown too.
+4. Schema state after a SQL stage = the `{"kind": "schema"}` event emitted for it. No such event exists for `S0`, `deploy_new` or `retire_old`. Schema state there is unknown, not "unchanged".
+5. App version for a step = its `app` field: `old` is `old`; `new` is `new-unsafe` for the `unsafe` command and `new-staged` otherwise. Checks without steps have no app version.
+
+v0 records have no `outcome`, check type, app scope, app commit, snapshot id, expected or observed value. They stay unknown.
+
+**How the reader treats v1.** It passes recorded fields through (`"scope_source": "recorded_v1"`), with these adjustments ([`adapter.py`](../../migproto/memory/adapter.py)):
+
+- Runs are keyed by directory name, so attempts are normalized to `<directory>/a<N>`. The recorded IDs stay in `raw`.
+- `observation_id` is kept, except in an exported copy with a manifest, where its run prefix is changed to the directory name.
+- A missing `plan_id` comes from the attempt. `definition_provenance` falls back to `provenance`.
+- Steps are labelled by rule 5 even in v1 records. `new-staged` is therefore only a label, not the build name of the scenario.
 
 ## Producer and consumer map
 
 ```mermaid
 flowchart LR
   ReviewRequest --> Controller
-  Controller -->|"CandidatePlan + tests"| Runner
-  Runner -->|"TestObservation, ProgressEvent"| EventsLog
-  Agents -->|AgentClaim| EventsLog
-  EventsLog --> MemoryAdapter
-  MemoryAdapter --> SQLiteStore
+  Controller -->|"plan + tests"| Runner
+  Runner -->|"checks, events"| RunDirectory
+  Controller -->|"events, agent claims, agent files"| RunDirectory
+  RunDirectory --> Adapter
+  Adapter --> SQLiteStore
   SQLiteStore --> ReviewUI
-  Runner --> FinalReport
-  FinalReport --> ReviewUI
+  RunDirectory <--> ReplayDocument
 ```
 
-`Controller` is today `migproto/agents/loop.py::run`. `Runner` is `migproto/runner/staged.py::run` plus `migproto/runner/checks.py`. `EventsLog` is `runs/<run_id>/events.jsonl` written through `migproto/core/runlog.py::RunLog`.
+The run directory is the evidence. The [SQLite store](../../migproto/memory/store.py) is an append-only index of it. Only runner code creates checks and verdicts; agents propose.
 
 ## 1. Review request
 
-| | |
-|---|---|
-| Status | **proposed**. The scenario is hard-coded today in `migproto/agents/prompts/roles.py::SCENARIO` and `migproto/core/config.py` |
-| Producer | UI (Run Review) or CLI |
-| Consumer | controller (`migproto/agents/loop.py`) |
-| Owner of new fields | Owner 2 (agents) proposes, Harsha approves |
+Parsed by [`prompts/request.py`](../../migproto/agents/prompts/request.py), from the default for a scenario or a `--request` JSON file. Saved as `agents/review-request.json`.
 
 ```json
 {
   "contract_version": "migproto.contracts/v1",
-  "request_id": "req-user-note-rename-001",
-  "target": {"app": "saleor", "commit": "0c0e2697cc72aa999f7786ae8aeda7665bd4285f"},
-  "change": {
-    "description": "Rename Django field User.note (account_user.note, text NULL) to customer_note. Keep the GraphQL field name note.",
-    "table": "account_user", "old_column": "note", "new_column": "customer_note",
-    "intentionally_introduced": true
-  },
+  "request_id": "default-user-note-rename",
+  "scenario": "rename-note",
+  "target": {"app": "saleor", "commit": "<commit>"},
+  "change": {"description": "<text>", "table": "account_user", "old_column": "note",
+             "new_column": "customer_note", "intentionally_introduced": true},
   "app_versions": {"old": "old", "new": "new-staged"},
-  "mode": "llm",
+  "mode": "scripted",
   "agent_topology": "roles",
-  "budget": {"max_revisions": 1, "max_total_tokens": null, "max_model_calls": null, "max_wall_seconds": null}
+  "budget": {"max_revisions": 1, "max_model_calls": 10, "max_total_tokens": 40000, "max_wall_seconds": 600}
 }
 ```
 
-`agent_topology` (`single` or `roles`) and the `budget` limits other than `max_revisions` do not exist yet (Owner 2). `max_revisions` is `loop.MAX_REVISIONS = 1` today.
+- `target.app` and the schema names in `change` must not contradict the scenario. `change.description` is required.
+- `target.commit` and `app_versions` are text for the prompt. The deployed builds come from the scenario and plan.
+- `agent_topology`: `roles` (default), `single`, `solo`, `swarm`, `parallel`. A command-line topology or scenario overrides the file, and `mode` is set from the command.
+- A missing or null budget limit means the default above, not unlimited.
+- Optional: `human_feedback[]` (`kind` of `issue`, `suggestion` or `test`, plus `text`, `author`, `at`), `source_tags`, and `continue_from` (`run_id`, `attempt`). `continue_from` is rejected for `solo` and `swarm`. Human feedback is agent input, never an observation or verdict.
+- Scripted proposals exist only for `rename-note`.
 
 ## 2. Candidate plan
 
-| | |
-|---|---|
-| Status | **exists**, validated by `migproto/definitions/plans.py::validate_plan` (unknown keys rejected) |
-| Producer | planner role (`migproto/agents/prompts/roles.py::plan`) or scripted file (`research/scenarios/proposals/scripted/plan_v*.json`) |
-| Consumer | runner (`staged.py::run`) |
-
-Allowed keys: `plan_id`, `summary`, `write_consistency`, `revision_notes`, `provenance`, `stages[]`. Stage keys: `id`, `kind` (`sql` / `deploy_new` / `retire_old`), `phase` (`expand` / `backfill` / `contract`, sql only), `description`, `sql[]`, `repeat_until_zero_rows`. Exactly one `deploy_new` and one `retire_old`, at least one `expand` and one `contract` sql stage. Real example (live run, attempt 2, SQL abbreviated, from `examples/live-ordering-revision/plan-a2-a2-rename-note-002.json`):
+Validated by [`definitions/plans.py`](../../migproto/definitions/plans.py). Unknown keys are rejected. The shape, without real SQL:
 
 ```json
 {
-  "plan_id": "a2-a2-rename-note-002",
-  "summary": "Add a nullable `customer_note` column and two BEFORE triggers that keep `note` and `customer_note` identical. Backfill existing rows, deploy the new code, retire the old version, then drop the triggers and the old `note` column.",
-  "write_consistency": "During the overlap each version writes to its own column; the two BEFORE triggers mirror the change to the other column...",
-  "revision_notes": "The previous plan failed because the contract stage (dropping the old column) was executed before the `retire_old` stage...",
+  "plan_id": "<id>",
   "stages": [
-    {"id": "expand-add-column-and-triggers", "kind": "sql", "phase": "expand", "sql": ["ALTER TABLE account_user ADD COLUMN customer_note text", "CREATE OR REPLACE FUNCTION sync_note_to_customer_note() ...", "..."]},
-    {"id": "backfill-data", "kind": "sql", "phase": "backfill", "repeat_until_zero_rows": true, "sql": ["WITH batch AS (SELECT id FROM account_user WHERE note IS NOT NULL AND (customer_note IS DISTINCT FROM note) LIMIT 1000) UPDATE account_user SET customer_note = note FROM batch WHERE account_user.id = batch.id"]},
+    {"id": "expand", "kind": "sql", "phase": "expand", "sql": ["<statement>"]},
     {"id": "deploy_new", "kind": "deploy_new"},
     {"id": "retire_old", "kind": "retire_old"},
-    {"id": "contract-drop-old-column", "kind": "sql", "phase": "contract", "sql": ["DROP TRIGGER ...", "ALTER TABLE account_user DROP COLUMN note"]}
+    {"id": "contract", "kind": "sql", "phase": "contract", "sql": ["<statement>"]}
   ]
 }
 ```
 
-The doubled `a2-a2-` prefix is a v0 artifact (the model echoed the prefix). `_tag` now strips existing prefixes. Missing for v1 (Owner 2): `solution_origin` (`generated` / `selected` / `scripted`), `parent_plan_id` for revisions.
+- Plan keys: `plan_id`, `summary`, `write_consistency`, `revision_notes`, `provenance`, `addressed_feedback`, `stages`.
+- Stage keys: `id`, `kind` (`sql`, `deploy_new`, `retire_old`, `rollback_check`), `phase` (`expand`, `backfill`, `contract`; SQL stages only), `description`, `sql`, `repeat_until_zero_rows`, `migration` and `variant` (`deploy_new` only).
+- Exactly one `deploy_new` and one `retire_old`. At most one `rollback_check`, between them.
+- `migration` is `state_only` (default; needs at least one SQL stage) or `apply` (the new version's own migration changes the schema).
+- Limits: 30 stages, 80 statements per SQL stage, `plan_id` of 160 UTF-8 bytes and safe as a file name. SQL guard violations and stages with no effect are rejected.
+- An agent reply may also carry `recommendation`. The controller removes it before the runner sees the plan.
 
-Tester proposal (also exists, `plans.py::validate_tests`): `{"checks": [catalogue ids], "custom_cases": [{"id", "description", "steps": [{"app", "op", "user", "value"}]}], "rationale"}`. Custom cases are added to the mandatory catalogue. They can never remove or replace it.
+**Tester proposal:** `{"checks": [catalogue ids], "custom_cases": [{"id", "description", "steps": [{"app", "op", "user", "value"}]}], "rationale", "provenance"}`. `app` is `old` or `new`; `op` is `read`, `write`, `create` or `clear`; at most 12 cases of 1 to 12 steps. Proposals add to the mandatory checks and cannot remove them. Unknown catalogue ids are logged and skipped. Tickets accepts only `{"checks": []}`.
 
 ## 3. Execution request
 
-| | |
-|---|---|
-| Status | **implicit**. Today a Python call `staged.run(log, plan, tests, provenance)` (the CLI `staged` command wraps it) |
-| Producer | controller |
-| Consumer | runner |
-| Owner | Harsha (stable interface is task 2 in `research/history/team/01-runner.md`) |
+There is no serialized request record. It is a Python call, and every plan goes through it:
 
-```json
-{
-  "contract_version": "migproto.contracts/v1",
-  "attempt_id": "20261017-123652-agent-loop-llm/a2",
-  "plan": {"plan_id": "a2-rename-note-002", "stages": ["..."]},
-  "tests": {"checks": [], "custom_cases": ["..."]},
-  "provenance": "agent:gpt-oss:120b-cloud",
-  "app_versions": {"old": "old", "new": "new-staged"},
-  "start_state": {"template_db": "migproto_seed", "seed_checksum": null}
-}
+```python
+execute_plan(plan, run_context=RunContext(log, provenance="agent:<model>", attempt=1),
+             extra_tests=tests, scenario="<id>", strict=False, rows=0, seed=0, app_id=None)
 ```
 
-`start_state.seed_checksum` is not recorded today. Every attempt clones the same `migproto_seed` template, but runs on different machines or after `--rebuild-seed` are not proven equivalent (`populatedb` data is random). Owner: Harsha.
+`RunContext` also takes `keep_db` and a `progress` callback. The call takes the execution lock (`ExecutionBusy` if held) and returns an `ExecutionReport`:
+
+| Field | Meaning |
+|---|---|
+| `verdict` | `pass`, `fail`, `refused` or `error`. When not passing: `error` outranks `fail`, which outranks `refused` |
+| `ok` | all stages completed with no `fail`, `refused` or `error` check |
+| `halted`, `halted_step`, `completed_all_stages`, `stages` | how far the plan got |
+| `failed_checks`, `observations`, `outcome_counts` | this attempt only; counts are flat, by outcome |
+| `database` | `run_db`, `dropped`, `template_db`, `database_snapshot_id`, `final_schema_state` |
+| `recommendation` | runner's reading: `accept_as_is`, `staged_rollout`, `reject` |
+| `plan_id`, `run_id`, `attempt_id`, `scenario`, `app_id`, `artifacts`, `error` | identity and files |
+
+Only the Saleor and Tickets applications are supported, on PostgreSQL. Tickets rejects `strict`, `rows`, `seed`, `keep_db` and `rollback_check`.
+
+**Start state (partial).** A `start_state` event records the template and run database, a snapshot id, schema state and app identity. The `start_state.equivalent` check compares snapshots across attempts **of the same run**. A snapshot covers one application table (its schema, and for Saleor its `note` values), not the whole database, so it does not show that two databases are identical.
 
 ## 4. Test observation
 
-| | |
+A `{"kind": "check"}` line written by `RunLog.check`. Only deterministic runner code writes one.
+
+| Field | Meaning |
 |---|---|
-| Status | **exists** as `{"kind": "check"}` lines written by `RunLog.check` |
-| Producer | runner only (`checks.py`, `staged.py`, `unsafe.py`, `baseline.py`) |
-| Consumer | agents (as feedback), memory adapter, UI |
+| `name`, `status` | check name; v0 status `PASS`, `FAIL` or `SKIP` |
+| `outcome` | `pass`, `fail`, `refused`, `error`, `skipped` |
+| `check_type` | `assertion`, `safety_gate`, `execution` |
+| `app_version`, `app_commit` | scope and commits, see [Stable IDs](#stable-ids) |
+| `schema_state` | last recorded snapshot of the application table, or null |
+| `database_snapshot_id` | the attempt's starting snapshot, not the state at the time of the check |
+| `expected`, `observed` | what was required and seen; may be null |
+| `observation_id`, `executed_by` | ID; always `runner` |
+| `steps`, `error`, other keys | depend on the check |
 
-Real v0 example (live run, attempt 1, line 22 of `examples/live-ordering-revision/events.jsonl`):
-
-```json
-{"t": 43.187, "kind": "check", "provenance": "manual", "name": "case.old_write_new_read", "status": "PASS",
- "steps": [
-   {"app": "old", "op": "write", "user": "A", "value": "old wrote this", "user_pk": 240, "ok": true, "error": null},
-   {"app": "new", "op": "read", "user": "A", "user_pk": 240, "ok": true, "value": "old wrote this", "error": null}]}
-```
-
-Here `provenance: manual` means the case definition came from the manual catalogue. The execution and verdict always come from the runner. Database-level example: `{"kind": "check", "provenance": "runner", "name": "deploy_new.columns_agree", "status": "PASS", "disagreeing_rows": 0, "examples": []}`.
-
-v0 semantics to know:
-- `status` is only `PASS` or `FAIL`. Three different things currently share `FAIL`: (a) a failed assertion, e.g. `case.old_write_new_read`, (b) a runner refusal, e.g. `retirement_gate`, `stage.contract.preconditions`, (c) an execution error, e.g. `stage.<id>.executes` with an `error` field. Whole-command crashes produce `summary.verdict = "ERROR"` and `error.txt` instead.
-- In the `unsafe` scenario, checks named `old.read_fails` / `old.write_fails` `PASS` when the old app operation fails. The expectation is in the name only.
-
-v1 additions (owner Harsha):
-
-```json
-{"contract_version": "migproto.contracts/v1", "observation_id": "20261017-123652-agent-loop-llm/a1/case.old_write_new_read#22",
- "run_id": "20261017-123652-agent-loop-llm", "attempt_id": "20261017-123652-agent-loop-llm/a1", "plan_id": "a1-rename-note-001",
- "stage_id": "deploy_new", "outcome": "pass", "expectation": "succeeds",
- "schema_state": {"columns": ["note", "customer_note"], "triggers": ["trg_sync_customer_note_to_note", "trg_sync_note_to_customer_note"], "django_account_migration": "0107"},
- "app_versions_live": ["old", "new-staged"], "definition_provenance": "manual", "executed_by": "runner"}
-```
-
-`outcome` ∈ `pass`, `fail`, `refused`, `error`, `skipped`. `expectation` ∈ `succeeds`, `fails`.
+- **Read `outcome`, not `status`.** `status` is `FAIL` for `fail`, `refused` and `error` alike. In v0, use the check name and `error`.
+- `refused` is a safety gate, such as `retirement_gate` or invalid plan. `error` is something that could not run. A rule may set the outcome explicitly.
+- `skipped` is not a pass. Stages never reached are recorded as `stage.<id>.not_run`.
+- `schema_state` can be stale, for example after a failed SQL stage. Its keys differ between Saleor and Tickets, and it is not a whole-database schema.
+- `provenance` says who **defined** the check (`manual`, `scripted`, `runner`, `agent:<model>`). `executed_by` says who ran it.
+- In the `unsafe` command, `old.read_fails` and `old.write_fails` **pass** when the old app's operation fails.
+- Steps of Saleor cases hold `app`, `op`, `user`, `ok`, `value`, `error`. Tickets steps hold `app`, `op`, `id`, `value`, `reads`, so the normalized `user` and `ok` are unknown for them.
 
 ## 5. Agent claim
 
-| | |
-|---|---|
-| Status | **unstructured**. Claims exist as free text in `agents/<role>.json`: investigator `findings[]`, planner `write_consistency` / `revision_notes`, tester-report `summary` / `suspected_cause` |
-| Producer | agents |
-| Consumer | memory store, UI, next planner call (feedback) |
-| Owner | Owner 2 produces, Owner 3 stores, Harsha approves shape |
+A claim is a model's or controller-labelled statement, never a result. It cites observations and carries no pass or fail of its own.
 
-Real v0 example (`examples/live-ordering-revision/agents/tester-report-1.json`):
+**Structured** claims are `agent_claim` events with `claim_id`, `role`, `claim_kind`, `text`, `evidence[]`, `provenance` and `contract_version`. The loop writes two kinds, both only in the sequential `roles` and `single` path:
 
-```json
-{"summary": "The migration plan a1-rename-note-001 ran three stages—expand, backfill, and deploy_new—successfully... The halt occurred at the contract stage \"contract-drop-old-column\" because the system detected that the old application was still running... No explicit check failures were reported, though the retirement_gate check is listed without details.",
- "suspected_cause": "Old application still running, causing the contract-drop-old-column stage to refuse the column removal."}
-```
+| Claim | `claim_id` ends | Evidence |
+|---|---|---|
+| tester `diagnosis` (only when checks failed) | `/a<N>/tester-report/0` | attached by the controller: every check of the attempt with status `FAIL`, not a selection by the model. Also carries `model_call` |
+| planner `addressed_feedback` (reply to human feedback) | `/a<N>/planner/addressed-feedback` | empty; also carries `addressed_feedback[]` |
 
-The claim "listed without details" is accurate about the feedback, not about the run. `loop._feedback` forwards only `name/steps/error/examples` of failed checks, so the gate's `msg` and `old_alive` fields were dropped (Harsha: forward all fields).
+**Unstructured** claims are derived by the reader from agent files, with no evidence: planner `write_consistency` and `revision_notes`, tester report `summary` and `suspected_cause` (replaced by a structured tester claim for that attempt), and investigator findings marked `needs_change` (attempt unknown).
 
-v1 shape. Claims never carry their own pass/fail. They reference observations.
-
-```json
-{"contract_version": "migproto.contracts/v1", "claim_id": "20261017-123652-agent-loop-llm/a1/tester-report/0",
- "role": "tester", "kind": "diagnosis",
- "text": "Old application still running, causing the contract stage to refuse the column removal.",
- "evidence": ["20261017-123652-agent-loop-llm/a1/retirement_gate#39"],
- "provenance": "agent:gpt-oss:120b-cloud", "model_call": {"seconds": 0.9, "total_tokens": 629}}
-```
+An evidence ID that matches no observation is kept and marked unresolved.
 
 ## 6. Progress event
 
-| | |
-|---|---|
-| Status | **exists**. Every non-check line in `events.jsonl` |
-| Producer | runner, controller |
-| Consumer | UI (live progress), memory adapter |
+Every line of `events.jsonl` that is not a check. v1 events, checks included, carry `t` (seconds since the command started), `timestamp` (UTC), `kind`, `provenance`, `contract_version`, `run_id`, `attempt_id` and `step_id`.
 
-Kinds in use: `stage`, `schema`, `attempt`, `attempt_result`, `agent_config`, `tool`, `investigator_score`, `observation` (runner notes that are not pass/fail, e.g. `retired_old_after_contract`, `old.anonymous_shop_query`), `scenario`, `command`, `worktree`, `patch`, `seed_step`, `seed_ready`, `seed_reused`, `summary`. Common keys: `t` (seconds since the command started, relative), `kind`, `provenance`. Real example:
+Common kinds: `scenario`, `start_state`, `stage`, `schema`, `agent_config`, `tool`, `proposal`, `attempt`, `attempt_result`, `agent_claim`, `human_feedback`, `revision_base`, `observation` (a runner note with no verdict) and `summary`. The list is not closed: keep kinds you do not know.
 
-```json
-{"t": 26.31, "kind": "schema", "provenance": "runner", "stage": "expand-add-column-and-triggers", "note_columns": ["note", "customer_note"], "triggers": ["trg_sync_customer_note_to_note", "trg_sync_note_to_customer_note"]}
-```
+Provenance on events can also be `human` or `controller`.
 
-Missing for v1 (Harsha): absolute timestamp, `run_id`, `attempt_id`, and a streaming hook (callback or tail-able file contract) for live UI updates. Today the UI can only tail `events.jsonl`.
+`RunContext(progress=...)` streams records while a plan runs; `RunLog.listeners` covers a whole run. A failing listener is reported and ignored.
+
+**Model, budget and usage.** `agent_config` records the model, endpoint, sampling values, topology, budget, review settings and any serving metadata supplied in the environment; what was not supplied is null. `agent_totals` in the summary is the budget snapshot: calls, tokens, time, limits, remaining amounts and `exhausted_reason`. When `unmetered_calls` is above zero, token totals are a lower bound. Full prompts and replies are in `agents/transcript-*.json`, which replay documents leave out. Dry-run reports are advisory, never verdicts.
 
 ## 7. Final report
 
-| | |
+`summary.json`, written by `RunLog.summary`. A run without it is unfinished, and the store does not ingest it.
+
+| Keys | Meaning |
 |---|---|
-| Status | **exists** as `summary.json` written by `RunLog.summary` |
-| Producer | runner (`cli._run`) |
-| Consumer | UI, memory adapter, REPORT authors |
+| `command`, `verdict`, `elapsed_s` | always present |
+| `checks_total`, `checks_failed` | over **all** attempts; `checks_failed` lists status `FAIL` |
+| `contract_version`, `run_id`, `outcome_counts` | v1. Counts are keyed by `attempt_id`, then outcome |
+| `attempts[]` | for reviews: `attempt`, `plan_id`, `ok`, `halted`, `failed_checks`, `tester_summary`, `planner_recommendation`, `runner_recommendation` |
+| `topology`, `model`, `provenance`, `agent_totals`, `reason`, `recommendation`, `runner_recommendation`, … | for reviews |
 
-Real v0 example (abbreviated from `examples/live-ordering-revision/summary.json`):
-
-```json
-{"command": "agent-loop-llm", "verdict": "PASS", "elapsed_s": 88.2, "checks_total": 71, "checks_failed": ["retirement_gate"],
- "ok": true, "source": "llm", "provenance": "agent:gpt-oss:120b-cloud",
- "investigator": {"precision": 1.0, "recall": 0.875, "false_negatives": ["saleor/graphql/account/mutations/base.py:182"]},
- "attempts": [
-   {"attempt": 1, "plan_id": "a1-rename-note-001", "ok": false, "halted": "contract stage contract-drop-old-column refused: old app still running", "failed_checks": ["retirement_gate"]},
-   {"attempt": 2, "plan_id": "a2-a2-rename-note-002", "ok": true, "halted": null, "failed_checks": []}],
- "revision_exercised": true, "revision_fixed_failures": true}
-```
-
-v0 semantics: `verdict` reflects the **final** attempt. `checks_total` / `checks_failed` aggregate **all** attempts, so a passing loop still lists attempt-1 failures. Verdict values: `PASS`, `FAIL`, `ERROR`, plus `REPRODUCED` / `NOT_REPRODUCED` for `unsafe`.
-
-Missing for v1: `contract_version`, `run_id`, per-attempt check counts, `model` + `budget` + summed token usage (Owner 2, tokens are only in `agents/transcript-*.json` today), `incomplete` verdict for budget exhaustion (Owner 2), app version and patch hashes (Harsha).
+- Review verdicts: `PASS`, `FAIL`, `INCOMPLETE` (budget exhausted), `ERROR`. `unsafe` uses `REPRODUCED` or `NOT_REPRODUCED`.
+- A `PASS` describes the final attempt. It can still list failures from earlier attempts: show them too.
+- `recommendation` in a review is the planner's claim; `runner_recommendation` is the runner's reading.
+- On an unhandled exception, `error.txt` holds the traceback.
 
 ## Gap register
 
-| # | Gap | Owner |
+IDs are kept because older documents cite them.
+
+| # | Original gap | Today |
 |---|---|---|
-| G1 | No `run_id` / `attempt_id` / `plan_id` / `stage_id` on check records (v0 derivation rules above) | Harsha |
-| G2 | `FAIL` conflates assertion failure, refusal and execution error. No `expectation` field | Harsha |
-| G3 | No schema snapshot for `S0`, `deploy_new`, `retire_old` | Harsha |
-| G4 | Start-state equivalence not recorded (seed checksum, worktree heads, patch hashes) | Harsha |
-| G5 | Feedback to planner drops check fields (`msg`, `old_alive`) | Harsha |
-| G6 | No review request object. Scenario hard-coded | Owner 2 (propose), Harsha |
-| G7 | Agent claims are free text without evidence references | Owner 2 |
-| G8 | Token usage and latency only in transcripts. No budget enforcement, no `incomplete` outcome | Owner 2 |
-| G9 | No single-agent topology to compare with the role loop | Owner 2 |
-| G10 | No storage or query layer for observations and claims | Owner 3 |
-| G11 | No controller API callable by a UI (only CLI) | Harsha (runner API), Owner 2 (controller) |
-| G12 | `agent_config` lacks checkpoint revision, serving backend and version, hardware, sampling settings | Owner 2 |
-| G13 | No NeMo Gym episode, trajectory or score record shape | Harsha |
+| G1 | No scope IDs on checks | Recorded in v1. v0 is derived |
+| G2 | `FAIL` mixes failure, refusal and error | `outcome` separates them; `expected` / `observed` replace a separate `expectation` field. v0 cannot be separated |
+| G3 | Schema state missing at some stages | Partial: one application table, and it can be stale |
+| G4 | Start-state equivalence unrecorded | Partial: compared within one run, on one table. No proof across runs or machines |
+| G5 | Planner feedback drops check fields | Partial: feedback is compacted to selected fields; `msg` and other extra keys are dropped |
+| G6 | No review request | Implemented; choices are limited to catalogued scenarios |
+| G7 | Claims lack evidence links | Partial: see [section 5](#5-agent-claim) |
+| G8 | No usage record or budget enforcement | Implemented, including `INCOMPLETE`. Usage a server does not report is unknown |
+| G9 | No single-agent topology | `single` and `solo` exist |
+| G10 | No storage or query layer | [`migproto/memory/`](../../migproto/memory/) |
+| G11 | No controller API for a UI | `agents.controller.run_review` |
+| G12 | Incomplete serving configuration | Partial: fields exist, but are null unless supplied |
+| G13 | No NeMo Gym record shape | Not defined here. See the [Gym notes](../../research/evaluation/gym/README.md) |

@@ -87,7 +87,7 @@ specialists, training, GPU spending and new benchmarks.
 
 ## Results (2026-12-26)
 
-No Qwen calls, no ARC jobs and no Saleor judge runs. Evidence is in
+No Qwen calls, no Slurm jobs and no Saleor judge runs. Evidence is in
 `runs/phase3-repair-budget-VJHlIdnB/` (local). The replayed controller files have the same hashes
 as the committed ones.
 

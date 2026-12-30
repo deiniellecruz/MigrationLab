@@ -8,10 +8,9 @@ import pytest
 
 from migproto.dry_run import preflight
 
-from test_strict import needs_db
-from test_strict_move import GOOD, SQL, changed
+from move_plan import GOOD, SQL, changed
 
-pytestmark = needs_db
+pytestmark = pytest.mark.seed
 FOLDER = Path(__file__).resolve().parents[2] / "research/scenarios/proposals/strict/move-columns"
 
 

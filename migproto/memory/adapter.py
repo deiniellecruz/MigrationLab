@@ -180,7 +180,7 @@ def derive(run: dict) -> dict:
 
 
 def _from_v1(run_id: str, e: dict, attempt: str | None, plan_id: str | None) -> dict:
-    """Pass the runner's explicit v1 fields through (shape: research/history/team/handoff-01.md).
+    """Pass the runner's explicit v1 fields through (shape: docs/contracts/README.md).
 
     The store keys runs by directory name (v0 rule 1), so the attempt is normalized to
     `<directory>/a<N>`; the recorded `run_id` / `attempt_id` stay in `raw`. The recorded
@@ -228,7 +228,7 @@ def plans_by_attempt(run: dict, attempts: list[dict]) -> list[dict]:
 def claims(run: dict) -> list[dict]:
     """Agent claims.
 
-    Structured: `agent_claim` events (Owner 2 controller, v1 claim shape) carry `evidence[]`
+    Structured: `agent_claim` events (review controller, v1 claim shape) carry `evidence[]`
     observation IDs. Unstructured (v0): free text from `agents/*.json`, no evidence links.
     A structured tester claim replaces that attempt's free-text tester-report claims.
     """

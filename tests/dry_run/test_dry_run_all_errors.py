@@ -1,18 +1,11 @@
 """Optional: the dry run also tries the statements after the first error (needs local Postgres)."""
 import pytest
 
-from test_strict import needs_db
 
 from migproto.definitions import plans
 from migproto.dry_run import preflight
 
-
-def plan(*sql, later=()):
-    return {"plan_id": "p", "stages": [
-        {"id": "expand", "kind": "sql", "phase": "expand", "sql": list(sql)},
-        {"id": "deploy", "kind": "deploy_new", "migration": "state_only"},
-        {"id": "retire", "kind": "retire_old"},
-        {"id": "drop", "kind": "sql", "phase": "contract", "sql": list(later) or ["UPDATE account_user SET note = note"]}]}
+from dry_run_plans import plan
 
 
 @pytest.fixture
@@ -24,7 +17,7 @@ BROKEN = plan("CREATE TABLE extra (id int)", "UPDATE account_user SET nope = 1",
               "UPDATE account_user SET note = missing_column", later=["UPDATE account_user SET also_missing = 1"])
 
 
-@needs_db
+@pytest.mark.seed
 def test_later_mistakes_are_reported_with_their_place(every):
     report = preflight.dry_run("rename-note", BROKEN)
     assert "nope" in report["first_error"]["error"]
@@ -33,12 +26,12 @@ def test_later_mistakes_are_reported_with_their_place(every):
     assert "missing_column" in report["more_errors"][0]["error"]
 
 
-@needs_db
+@pytest.mark.seed
 def test_off_by_default():
     assert "more_errors" not in preflight.dry_run("rename-note", BROKEN)
 
 
-@needs_db
+@pytest.mark.seed
 @pytest.mark.saleor
 def test_a_plan_that_runs_has_no_such_list(every):
     good = plan("CREATE TABLE extra (id int)")
@@ -55,7 +48,7 @@ def test_plans_may_have_as_many_statements_as_a_large_change_needs():
         plans.validate_plan(plan(*["UPDATE account_user SET note = note"] * 500))
 
 
-@needs_db
+@pytest.mark.seed
 def test_a_slow_endless_stage_is_stopped(monkeypatch):
     monkeypatch.setattr(preflight, "REPEAT_LIMIT_S", 1)
     slow = plan("UPDATE account_user SET note = note WHERE pg_sleep(0.01) IS NOT NULL")

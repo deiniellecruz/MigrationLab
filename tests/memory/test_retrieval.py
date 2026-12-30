@@ -9,7 +9,7 @@ import pytest
 from migproto.memory import retrieval, store
 
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE / "fixtures" / "owner2-synthetic-loop"
+SOURCE = HERE / "fixtures" / "synthetic-review"
 EXAMPLES = HERE.parents[1] / "examples"
 CHANGE = {"table": "account_user", "old_column": "note", "new_column": "customer_note"}
 MODEL = "nemotron-3.5-lightning"  # the fixture's provenance is agent:nemotron-3.5-lightning

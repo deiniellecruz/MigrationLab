@@ -1,20 +1,20 @@
 # Third-party notices
 
-The [Apache-2.0 license](LICENSE) covers original MigrationLab code only. It does not relicense the third-party material described here. This file records what was found; it is not a legal conclusion. Items marked "Open" have not been settled, so do not assume that the project's license covers them.
+The [Apache-2.0 license](LICENSE) covers MigrationLab's own code and, since 2026-12-28, its own [recorded data](#recorded-data). It does not relicense the third-party material described here. This file records what was found; it is not a legal conclusion. Items marked "Open" have not been settled, so do not assume that the project's license covers them.
 
 ## Saleor
 
 MigrationLab tests migrations against [Saleor](https://github.com/saleor/saleor), commit `0c0e2697`. `migproto setup` clones Saleor into `vendor/`, which is not committed or distributed with this project. MigrationLab is not affiliated with or endorsed by Saleor.
 
-The notice below applies to Saleor-derived material in this repository:
+The notice below applies to Saleor-derived material in this repository.
 
 | Path | Material | Status |
 |---|---|---|
 | `research/scenarios/patches/` | Diffs containing Saleor source lines, plus experimental changes | Saleor-derived |
-| `examples/*/agents/search_hits.json` | Recorded search results from Saleor's source | Contains excerpts. Extent not measured |
-| `research/evaluation/gym/tasks/migration_review.jsonl` | Task prompts that include Saleor search results | Contains excerpts. Extent not measured |
-| Other files in `examples/`, `research/snapshots/dataset/`, `docs/` | Generated SQL, plans, logs and sample rows from Saleor's data command | Open: may contain excerpts |
-| `research/snapshots/demo/runs.tar.xz` | Recorded runs | Open: contents not inspected |
+| `examples/*/agents/search_hits.json` | Recorded search results from Saleor's source | Contains excerpts |
+| `research/evaluation/gym/tasks/migration_review.jsonl` | Task prompts that include Saleor search results | Contains excerpts. All 16 prompts reference Saleor source files |
+| Other files in `examples/`, `research/snapshots/dataset/`, `docs/` | Generated SQL, plans, logs and sample rows from Saleor's data command | May contain excerpts. Any Saleor text in them stays under the notice below |
+| `research/snapshots/demo/runs.tar.xz` | Recorded runs, including search results | Contains excerpts. This notice applies to them |
 
 The following text is copied from Saleor's `LICENSE` file:
 
@@ -57,29 +57,48 @@ These packages are installed separately under their own terms. Their code is not
 
 | Package | Version | Use | Declared license | Status |
 |---|---|---|---|---|
-| pglast | 8.6 | Direct, runtime | GPL-3.0-or-later | Stronger terms than this project's own. See below |
-| psycopg | 3.3.6 | Direct, runtime | LGPL-3.0-only | Open |
-| psycopg-binary | 3.3.6 | Through psycopg | LGPL-3.0-only | Open, including libraries bundled in the wheel |
-| certifi | 2026.7.22 | Transitive | MPL-2.0 | Open |
-| langfuse | 5.0.2 | Direct, runtime | MIT | Listed |
+| pglast | 8.9 | Direct, runtime | GPL-3.0-or-later | Stronger terms than this project's own. See below |
+| psycopg | 3.3.11 | Direct, runtime | LGPL-3.0-only | Installed separately, not distributed here |
+| psycopg-binary | 3.3.11 | Through psycopg | LGPL-3.0-only | Installed separately, not distributed here. The libraries inside its wheel were not reviewed |
+| certifi | 2026.11.20 | Transitive | MPL-2.0 | Installed separately, not distributed here |
+| langfuse | 5.4.0 | Direct, runtime | MIT | Listed |
 | requests | 2.34.2 | Direct, runtime | Apache-2.0 | Listed |
-| pytest | 9.1.1 | Direct, development | MIT | Listed |
+| pytest | 9.2.0 | Direct, development | MIT | Listed |
 
-The full list of 37 packages is in the [release audit](docs/release/v0.1.0/audit.md#python-dependencies). Regenerate it with `scripts/release/inventory.py`. The script does not see code bundled inside binary wheels. Distributing an environment, container image or bundled application would need the complete notices for everything inside it.
+`uv.lock` holds 37 third-party packages. List them all with `scripts/release/inventory.py`. The script does not see code bundled inside binary wheels. Distributing an environment, container image or bundled application would need the complete notices for everything inside it.
 
-MigrationLab imports `pglast`, which declares GPL-3.0-or-later. This repository contains only MigrationLab's own source and does not include `pglast`. If you distribute something that bundles the two, such as an image or installer, the GPL's terms may apply to the whole. See the [pglast notes](docs/release/v0.1.0/licensing-options.md).
+MigrationLab imports `pglast`, which declares GPL-3.0-or-later. This repository contains only MigrationLab's own source and does not include `pglast`. If you distribute something that bundles the two, such as an image or installer, the GPL's terms may apply to the whole. See the [pglast notes](docs/guides/pglast.md).
 
-## Bundled artifacts
+## Recorded data
 
-| Artifact | Question | Status |
-|---|---|---|
-| `research/snapshots/dataset/`, `examples/`, `research/snapshots/demo/runs.tar.xz` | Which license covers the data, and which model terms apply to published output? | Open |
-| `docs/images/`, `docs/demo/` | Where did the images, video, names and logos come from? | Open |
+Harsha chose the project's existing [Apache-2.0 license](LICENSE) for the recorded data on 2026-12-28, so one license covers both the code and the data. It applies to MigrationLab's own material in:
+
+- `research/snapshots/dataset/`
+- `research/snapshots/demo/runs.tar.xz`
+- the recorded runs in `examples/`
+- the recorded results in `research/`
+
+It covers only rights the project holds. Whether AI-generated text is protected by copyright varies by country, and this file takes no position on that. Saleor excerpts inside the data stay under [Saleor's notice](#saleor).
+
+These are the terms of the models that produced the recorded output, read on 2026-12-28:
+
+| Model | Recorded in | Model license | What the terms say about output |
+|---|---|---|---|
+| Nemotron 3.5 Lightning, revision `bee7596` | Dataset and demo archive | [OpenMDW-1.1](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-NVFP4/blob/main/LICENSE) | It "does not impose any restrictions or obligations" on using, modifying or sharing output |
+| Qwen3.8-27B-FP8 | `examples/agent-repair-move-columns/` and results in `research/` | [Apache-2.0](https://huggingface.co/Qwen/Qwen3.8-27B-FP8/blob/main/LICENSE) | No separate terms for output |
+| gpt-oss 120B, through Ollama's cloud | `examples/live-ordering-revision/` | [Apache-2.0](https://huggingface.co/openai/gpt-oss-120b/blob/main/LICENSE) | No separate terms for output. [Ollama's terms](https://ollama.com/terms) say it claims no ownership of outputs |
+
+No model weights are committed. The seed rows are synthetic, as the [dataset README](research/snapshots/dataset/README.md) explains.
+
+## Images and video
+
+Harsha confirmed on 2026-12-28 being the sole creator of the demo video, GIF, social preview and diagrams in `docs/images/` and `docs/demo/`. Claude Skills helped make the older diagrams, UI screenshots and performance charts. No third-party asset was reported. Some images name other products, such as Saleor, NVIDIA and vLLM, only to say what was used. Those names belong to their owners.
 
 ## Used but not distributed
 
 | Item | Terms |
 |---|---|
 | Postgres and Valkey container images | Open: not checked |
-| vLLM, NeMo Gym, Qwen and Nemotron models | Open: not checked. No weights are committed |
+| vLLM and NeMo Gym | Open: not checked |
+| Qwen, Nemotron and gpt-oss models | See [recorded data](#recorded-data). No weights are committed |
 | Olist dataset | CC BY-NC-SA 4.0, as stated in `migproto/apps/saleor/olist.py`. Users download it themselves. The CSV files in `tests/fixtures/olist-mini/` are described in `tests/apps/test_olist.py` as hand-written synthetic text, not Olist data |

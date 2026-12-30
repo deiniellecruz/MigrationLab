@@ -190,6 +190,7 @@ def _after_sql_stage(ctx, sc, st, sid, cols, old, new) -> None:
 
 
 class _SaleorRun:
+    compares_schema = False   # state_only is judged from the sqlmigrate text
     introspect = staticmethod(_introspect)
 
     @staticmethod
@@ -289,6 +290,8 @@ class _SaleorRun:
 
 
 class _TicketsRun:
+    compares_schema = True   # state_only is judged from the database, before and after migrate
+
     def __init__(self):
         from ..apps.tickets import ticket_app, ticket_checks
 
@@ -503,7 +506,15 @@ def _execute(log, plan, tests, provenance, keep_db, sc, strict, rows, seed, data
                 halted = "django sqlmigrate failed"
                 halted_step = sid
                 break
-            if migration == "state_only":
+            compare = migration == "state_only" and app.compares_schema
+            if compare:
+                schema_before, unread = app.checks.read_schema(database, dbname)
+                if unread:
+                    app.checks.state_only(ctx, sid, None, None, unread)
+                    halted = "schema could not be read before the migration"
+                    halted_step = sid
+                    break
+            elif migration == "state_only":
                 state_only = "ALTER" not in sqlm.stdout.upper()
                 log.check(f"{sid}.django_migration_is_state_only", state_only,
                           provenance=MANUAL, sqlmigrate=sqlm.stdout.strip(), app_version="new",
@@ -516,7 +527,12 @@ def _execute(log, plan, tests, provenance, keep_db, sc, strict, rows, seed, data
             mig = migrations.apply_migration(new_version, variant.migration, dbname,
                                              log.dir / f"migrate-{tag}-{plan['plan_id']}.log")
             migrated = mig.returncode == 0
-            app.introspect(log, dbname)
+            if compare:
+                schema_after, unread = app.checks.read_schema(database, dbname)
+            if compare and unread:   # reading again could raise before the error is recorded
+                log.scope["schema_state"] = None
+            else:
+                app.introspect(log, dbname)
             if not log.check(f"{sid}.django_migrate", migrated, exit=mig.returncode,
                              app_version="new", check_type="execution",
                              expected={"exit": 0}, observed={"exit": mig.returncode},
@@ -524,6 +540,12 @@ def _execute(log, plan, tests, provenance, keep_db, sc, strict, rows, seed, data
                 halted = "django migrate failed"
                 halted_step = sid
                 break
+            if compare:
+                app.checks.state_only(ctx, sid, schema_before, schema_after, unread)
+                if unread:
+                    halted = "schema could not be read after the migration"
+                    halted_step = sid
+                    break
             new.start()
             if watch:
                 watch.app("new", True)

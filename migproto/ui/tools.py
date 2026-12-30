@@ -58,7 +58,7 @@ def plan_diff(parent, fixed) -> list[str] | None:
 
 
 def run_tools(run_dir: Path) -> dict:
-    """Schema profile, per-attempt dry runs and planner fixes, and the tool events of one run."""
+    """Schema profile, per-attempt dry runs and planner fixes of one run."""
     run_dir = Path(run_dir)
     agents = run_dir / "agents"
     events = _events(run_dir)
@@ -86,23 +86,5 @@ def run_tools(run_dir: Path) -> dict:
             slot(n)["fix"] = fix
         elif e.get("kind") == "preflight_fix_invalid":
             slot(n)["fix_invalid"] = {"plan_id": e.get("plan_id"), "error": e.get("error")}
-    tool_events = [{k: e.get(k) for k in ("t", "name", "msg", "attempt")}
-                   for e in events if e.get("kind") == "tool"]
     return {"schema_profile": _json(agents / "schema_profile.json"),
-            "attempts": [attempts[n] for n in sorted(attempts)],
-            "tool_events": tool_events}
-
-
-def summary(run_dir: Path) -> dict | None:
-    """Counts for batch and compare views; None when the run used no dry run."""
-    attempts = run_tools(run_dir)["attempts"]
-    if not attempts:
-        return None
-
-    def first_error(a):
-        return (a["report"] or {}).get("first_error") or (a["event"] or {}).get("first_error")
-
-    return {"dry_runs": len(attempts),
-            "errors_found": sum(1 for a in attempts if first_error(a)),
-            "fixes": sum(1 for a in attempts if a["fix"]),
-            "fixes_invalid": sum(1 for a in attempts if a["fix_invalid"])}
+            "attempts": [attempts[n] for n in sorted(attempts)]}

@@ -14,13 +14,11 @@ from migproto.runner import staged, strict, strict_move
 from migproto.core.runlog import RunLog
 from migproto.apps.saleor.saleor_app import AppServer, OpResult
 
-from test_strict import needs_db
-from test_strict_runs import SqlApp
+from move_plan import GOOD, SQL, changed
+from sql_app import SqlApp
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGE = ROOT / "research/scenarios/cases/move-columns.md"
-GOOD = json.loads((ROOT / "research/scenarios/proposals/strict/move-columns/batched-trigger.json").read_text())
-SQL = {s["id"]: s["sql"] for s in GOOD["stages"] if s["kind"] == "sql"}
 ROWS = 3000
 PROFILE = "account_customerprofile"
 
@@ -114,16 +112,6 @@ def run(monkeypatch, tmp_path):
     return go
 
 
-def changed(repeat=False, **stage_sql):
-    plan = json.loads(json.dumps(GOOD))
-    for st in plan["stages"]:
-        if st["id"] in stage_sql:
-            st["sql"] = stage_sql[st["id"]]
-            if not repeat:
-                st.pop("repeat_until_zero_rows", None)
-    return plan
-
-
 # --- the approved page -------------------------------------------------------------------------
 
 def _value(text):
@@ -144,7 +132,7 @@ def test_the_rows_are_the_ones_the_owner_approved():
 
 # --- whole plans -------------------------------------------------------------------------------
 
-@needs_db
+@pytest.mark.seed
 def test_the_good_plan_passes_every_check(run):
     result, failed, log = run(GOOD, rows=ROWS)
     assert failed == set() and result["ok"]
@@ -165,26 +153,26 @@ def test_the_other_checks_also_run_without_strict():
     assert sc.moved_to == PROFILE and sc.absent_after_contract == ("note", "language_code")
 
 
-@needs_db
+@pytest.mark.seed
 def test_a_one_time_copy_misses_later_changes(run):
     _, failed, _ = run(changed(expand=SQL["expand"][:2]))
     assert {"strict.row.4", "strict.row.8", "case.old_write_new_read"} <= failed
 
 
-@needs_db
+@pytest.mark.seed
 def test_one_way_sync_is_caught(run):
     _, failed, _ = run(changed(expand=[s for s in SQL["expand"] if "user_from_profile" not in s]))
     assert {"case.new_write_old_read", "case.new_language_old_read"} <= failed
     assert "case.old_write_new_read" not in failed
 
 
-@needs_db
+@pytest.mark.seed
 def test_a_required_old_column_stops_the_new_app_from_creating_customers(run):
     _, failed, _ = run(changed(expand=[s for s in SQL["expand"] if "SET DEFAULT" not in s]))
     assert {"case.new_create_old_read", "strict.row.9"} <= failed
 
 
-@needs_db
+@pytest.mark.seed
 @pytest.mark.parametrize("link", [" REFERENCES account_user (id) DEFERRABLE INITIALLY DEFERRED", ""])
 def test_forgotten_deletions_are_caught(run, link):
     """With a plain link the old app cannot delete; without one the row stays behind."""
@@ -194,14 +182,14 @@ def test_forgotten_deletions_are_caught(run, link):
     assert "case.old_delete_new_gone" in failed if link else "deploy_new.moved" in failed
 
 
-@needs_db
+@pytest.mark.seed
 def test_copying_only_customers_with_a_note_is_caught(run):
     some = SQL["backfill"][0].replace("WHERE NOT", "WHERE u.note IS NOT NULL AND NOT")
     _, failed, _ = run(changed(repeat=True, backfill=[some]))
     assert {"strict.row.2", "backfill.moved"} <= failed
 
 
-@needs_db
+@pytest.mark.seed
 def test_a_copy_that_overwrites_a_newer_value_is_caught(run):
     stale = ("INSERT INTO account_customerprofile (user_id, note, language_code) "
              "SELECT id, note, language_code FROM account_user ORDER BY id FOR KEY SHARE "
@@ -211,7 +199,7 @@ def test_a_copy_that_overwrites_a_newer_value_is_caught(run):
     assert "strict.row.10" in failed
 
 
-@needs_db
+@pytest.mark.seed
 def test_a_copy_that_revives_a_deleted_customer_is_caught(run):
     """Read first, written later, into a table without a link to the customers."""
     first = SQL["expand"][0].replace(" REFERENCES account_user (id) ON DELETE CASCADE", "")
@@ -224,7 +212,7 @@ def test_a_copy_that_revives_a_deleted_customer_is_caught(run):
     assert "strict.row.11" in failed
 
 
-@needs_db
+@pytest.mark.seed
 @pytest.mark.parametrize("extra, word", [
     ("CREATE INDEX leftover ON account_customerprofile (note)", "leftover"),
     ("ALTER TABLE account_customerprofile ADD COLUMN extra int", "extra"),
@@ -240,7 +228,7 @@ def test_only_the_move_may_be_left_behind(run, extra, word):
     assert any(word in f for f in found), found
 
 
-@needs_db
+@pytest.mark.seed
 def test_the_names_of_the_key_and_the_link_are_free_and_the_link_is_optional():
     before_db = db.new_run_db("move")
     try:

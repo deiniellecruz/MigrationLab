@@ -30,7 +30,7 @@ Include:
 **In scope**
 
 - SQL from a plan reaching a database outside `migproto_run_*`, a non-local host, or the machine running the tool
-- the local UI exposing files or run records it should not, or accepting actions that `--read-only` should block
+- the local UI exposing files or run records it should not, or accepting anything that changes state
 - credentials or private data leaking into run records, exports, logs or model prompts
 - unsafe handling of plan files, model replies or recorded runs, such as path traversal or code execution
 - vulnerabilities in this project's scripts or workflows
