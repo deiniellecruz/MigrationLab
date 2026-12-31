@@ -12,6 +12,7 @@ from markdown_it import MarkdownIt
 ROOT = Path(__file__).resolve().parents[2]
 DOC_DIRS = ("docs", "examples", "research")
 SKIP_DIRS = (
+    Path("docs/agents"),
     Path("docs/release/v0.1.0/proposed"),
     Path("research/history"),
 )
@@ -30,6 +31,8 @@ def doc_files(root: Path) -> list[Path]:
             if not path.is_file():
                 continue
             rel = path.relative_to(root)
+            if any(part.startswith(".") for part in rel.parent.parts):
+                continue
             if any(rel == skip or skip in rel.parents for skip in SKIP_DIRS):
                 continue
             files.append(path)
@@ -147,6 +150,8 @@ def find_broken_links(root: Path) -> list[str]:
             if token.type == "inline":
                 candidates.extend(_iter_inline_links(token))
             elif token.type == "definition" and token.map:
+                if token.meta.get("label", "").startswith("^"):
+                    continue
                 target = token.meta.get("url", "")
                 candidates.append((_definition_line(token, lines, target), target))
         for line, target in candidates:
@@ -206,7 +211,10 @@ def test_accepts_valid_relative_links_and_ignores_non_file_links(tmp_path):
                 "[Guide][ok]",
                 "[ok]: target.md",
                 "[Note]: this prose line is not a link",
+                "Text.[^1]",
+                "",
                 "[^1]: missing-footnote-note",
+                "",
                 "[https](https://example.com/missing.md)",
                 "[http](http://example.com/missing.md)",
                 "[mail](mailto:user@example.com)",
@@ -284,7 +292,9 @@ def test_rejects_broken_root_relative_nested_paren_and_reference_links(tmp_path)
 
 
 def test_skips_excluded_and_unscoped_directories(tmp_path):
+    _write(tmp_path / "docs/agents/local.md", "[x](gone.md)\n")
     _write(tmp_path / "docs/release/v0.1.0/proposed/draft.md", "[x](gone.md)\n")
+    _write(tmp_path / "examples/apps/tickets/.venv/pkg/README.md", "[x](gone.md)\n")
     _write(tmp_path / "research/history/old.md", "[x](gone.md)\n")
     _write(tmp_path / "migproto/notes.md", "[x](gone.md)\n")
     assert find_broken_links(tmp_path) == []
